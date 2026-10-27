@@ -89,8 +89,8 @@ export default function SettingsModal({
   };
 
   return (
-    <div className="settings-modal-ui fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-surface-container-low border border-white/10 shadow-2xl overflow-hidden">
+    <div className="settings-modal-ui ionx-modal-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+      <div className="ionx-modal-enter-panel relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-surface-container-low border border-white/10 shadow-2xl overflow-hidden">
         {/* Modal Header */}
         <div className="h-14 px-space-md flex items-center justify-between border-b border-white/5 bg-surface-container shadow-[0_1px_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center gap-space-sm">
@@ -102,6 +102,8 @@ export default function SettingsModal({
             </span>
           </div>
           <button
+            type="button"
+            aria-label="Close settings"
             onClick={onClose}
             className="flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
           >

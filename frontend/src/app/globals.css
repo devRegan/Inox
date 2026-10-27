@@ -177,7 +177,9 @@ a {
     background-color 150ms ease,
     border-color 150ms ease,
     box-shadow 150ms ease,
-    translate 150ms ease;
+    translate 150ms ease,
+    scale 150ms ease;
+  transition-timing-function: cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 
 button:not(:disabled):hover,
@@ -190,10 +192,53 @@ a:active {
   translate: 0 0;
 }
 
+button:not(:disabled):active {
+  scale: 0.98;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  button,
-  a {
-    transition-duration: 0.01ms;
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.ionx-sidebar-panel {
+  will-change: transform;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ionx-modal-enter {
+  animation: ionx-fade-in 180ms ease-out both;
+}
+
+.ionx-modal-enter-panel,
+.ionx-popover {
+  transform-origin: bottom center;
+  animation: ionx-surface-in 220ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.ionx-modal-enter-panel {
+  transform-origin: center;
+}
+
+@keyframes ionx-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ionx-surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 

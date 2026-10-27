@@ -446,7 +446,7 @@ export default function ChatArea({
                       setModelDropdownOpen(false);
                     }}
                   />
-                  <div className="absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
+                  <div className="ionx-popover absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
                     <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-outline">
                       Composer tools
                     </div>

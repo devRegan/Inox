@@ -67,8 +67,8 @@ export default function MemoryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-[#0f1422] border border-white/10 shadow-2xl overflow-hidden">
+    <div className="ionx-modal-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+      <div className="ionx-modal-enter-panel relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-[#0f1422] border border-white/10 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#141a2c]">
           <div className="flex items-center gap-3">
