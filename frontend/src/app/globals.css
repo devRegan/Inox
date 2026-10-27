@@ -1,0 +1,331 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface-container-lowest: #0e0e10;
+  --color-surface-container-low: #1c1b1d;
+  --color-surface-container: #201f22;
+  --color-surface-container-high: #2a2a2c;
+  --color-surface-container-highest: #353437;
+  --color-surface: #131315;
+  --color-surface-dim: #131315;
+  --color-surface-bright: #39393b;
+  --color-surface-variant: #353437;
+  
+  --color-on-surface: #e5e1e4;
+  --color-on-surface-variant: #c7c4d7;
+  --color-on-background: #e5e1e4;
+  --color-background: #131315;
+  --color-inverse-surface: #e5e1e4;
+  --color-inverse-on-surface: #313032;
+  
+  --color-outline: #908fa0;
+  --color-outline-variant: #464554;
+  
+  --color-primary: #c0c1ff;
+  --color-on-primary: #1000a9;
+  --color-primary-container: #8083ff;
+  --color-on-primary-container: #0d0096;
+  --color-primary-fixed: #e1e0ff;
+  --color-primary-fixed-dim: #c0c1ff;
+  --color-on-primary-fixed: #07006c;
+  --color-on-primary-fixed-variant: #2f2ebe;
+  --color-inverse-primary: #494bd6;
+  
+  --color-secondary: #4edea3;
+  --color-on-secondary: #003824;
+  --color-secondary-container: #00a572;
+  --color-on-secondary-container: #00311f;
+  --color-secondary-fixed: #6ffbbe;
+  --color-secondary-fixed-dim: #4edea3;
+  --color-on-secondary-fixed: #002113;
+  --color-on-secondary-fixed-variant: #005236;
+  
+  --color-tertiary: #ddb7ff;
+  --color-on-tertiary: #490080;
+  --color-tertiary-container: #b76dff;
+  --color-on-tertiary-container: #400071;
+  --color-tertiary-fixed: #f0dbff;
+  --color-tertiary-fixed-dim: #ddb7ff;
+  --color-on-tertiary-fixed: #2c0051;
+  --color-on-tertiary-fixed-variant: #6900b3;
+  
+  --color-error: #ffb4ab;
+  --color-on-error: #690005;
+  --color-error-container: #93000a;
+  --color-on-error-container: #ffdad6;
+
+  --spacing-space-xs: 0.25rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-lg: 1.5rem;
+  --spacing-space-xl: 2.5rem;
+  --spacing-margin: 2rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-margin-mobile: 1rem;
+  --spacing-gutter-mobile: 1rem;
+
+  --font-geist: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 14px;
+}
+
+/* Custom Base Styles */
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0e0e10;
+  color: #e5e1e4;
+  font-family: var(--font-geist);
+  overscroll-behavior: none;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #353437;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #55545a;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #353437 transparent;
+}
+
+/* Material Symbols Icon Rule */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: inherit;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Sleek modern corner radius: more square type but not completely (6px - 10px) */
+.rounded-DEFAULT {
+  border-radius: 6px !important;
+}
+.rounded-sm {
+  border-radius: 4px !important;
+}
+.rounded-md {
+  border-radius: 6px !important;
+}
+.rounded-lg {
+  border-radius: 8px !important;
+}
+.rounded-xl {
+  border-radius: 10px !important;
+}
+.rounded-2xl {
+  border-radius: 12px !important;
+}
+.rounded-3xl {
+  border-radius: 14px !important;
+}
+
+/* Spacing helper classes */
+.p-space-xs { padding: 0.25rem; }
+.px-space-xs { padding-left: 0.25rem; padding-right: 0.25rem; }
+.py-space-xs { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.pt-space-xs { padding-top: 0.25rem; }
+.pb-space-xs { padding-bottom: 0.25rem; }
+.gap-space-xs { gap: 0.25rem; }
+
+.p-space-sm { padding: 0.5rem; }
+.px-space-sm { padding-left: 0.5rem; padding-right: 0.5rem; }
+.py-space-sm { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.pt-space-sm { padding-top: 0.5rem; }
+.pb-space-sm { padding-bottom: 0.5rem; }
+.mt-space-sm { margin-top: 0.5rem; }
+.mb-space-sm { margin-bottom: 0.5rem; }
+.gap-space-sm { gap: 0.5rem; }
+
+.p-space-md { padding: 1rem; }
+.px-space-md { padding-left: 1rem; padding-right: 1rem; }
+.py-space-md { padding-top: 1rem; padding-bottom: 1rem; }
+.pt-space-md { padding-top: 1rem; }
+.pb-space-md { padding-bottom: 1rem; }
+.gap-space-md { gap: 1rem; }
+
+.p-space-lg { padding: 1.5rem; }
+.px-space-lg { padding-left: 1.5rem; padding-right: 1.5rem; }
+.py-space-lg { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+.pt-space-lg { padding-top: 1.5rem; }
+.pb-space-lg { padding-bottom: 1.5rem; }
+.gap-space-lg { gap: 1.5rem; }
+
+.p-space-xl { padding: 2.5rem; }
+.px-space-xl { padding-left: 2.5rem; padding-right: 2.5rem; }
+.py-space-xl { padding-top: 2.5rem; padding-bottom: 2.5rem; }
+.pt-space-xl { padding-top: 2.5rem; }
+.pb-space-xl { padding-bottom: 2.5rem; }
+.gap-space-xl { gap: 2.5rem; }
+
+/* Font Family Classes ONLY */
+.font-geist,
+.font-body-sm,
+.font-body-md,
+.font-body-lg,
+.font-headline-sm,
+.font-headline-md,
+.font-headline-lg,
+.font-headline-xl,
+.font-label-sm,
+.font-label-md {
+  font-family: var(--font-geist);
+}
+
+.font-mono,
+.font-label-mono,
+.font-code-block,
+.font-code-inline {
+  font-family: var(--font-mono);
+}
+
+/* Balanced Typography & Font Size Classes */
+.text-headline-xl {
+  font-size: 26px;
+  line-height: 34px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.text-headline-lg {
+  font-size: 22px;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.text-headline-md {
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+  font-weight: 500;
+}
+.text-body-lg {
+  font-size: 14.5px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+.text-body-md {
+  font-size: 13.5px;
+  line-height: 21px;
+  letter-spacing: -0.005em;
+  font-weight: 400;
+}
+.text-body-sm {
+  font-size: 12.5px;
+  line-height: 18px;
+  letter-spacing: 0em;
+  font-weight: 400;
+}
+.text-label-md {
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.005em;
+  font-weight: 500;
+}
+.text-label-sm {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  font-weight: 500;
+}
+.text-label-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+}
+.text-code-block {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 21px;
+  letter-spacing: 0em;
+  font-weight: 400;
+}
+.text-code-inline {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0em;
+  font-weight: 400;
+}
+
+/* Layout Rules */
+.ionx-workspace-container,
+.pl-64.min-h-screen {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+main.ionx-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+main.ionx-main > .conversation-river {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 13rem;
+  overscroll-behavior-y: contain;
+}
+
+.dock-container {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  flex: 0 0 auto;
+}
+
+/* Hide Next.js dev overlay indicator completely so it doesn't overlap the avatar */
+nextjs-portal,
+#__next-build-watcher,
+[data-nextjs-dev-indicator],
+[data-nextjs-toast] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}

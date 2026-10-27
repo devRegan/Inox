@@ -1,0 +1,127 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from database import DatabaseService
+from memory import auto_extract_and_learn
+
+
+class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.temp_dir.name) / "test.sqlite"
+        self.path_patch = patch("database.LOCAL_DB_PATH", self.db_path)
+        self.path_patch.start()
+        self.db = DatabaseService()
+        self.db.supabase_ready = False
+        self.verify_patch = patch.object(
+            self.db,
+            "verify_supabase_tables",
+            new=AsyncMock(return_value={"connected": False, "tables_exist": False}),
+        )
+        self.verify_patch.start()
+
+    async def asyncTearDown(self):
+        self.verify_patch.stop()
+        self.path_patch.stop()
+        self.temp_dir.cleanup()
+
+    async def test_chat_ownership_and_update(self):
+        chat = await self.db.create_chat(title="private")
+
+        self.assertIsNone(await self.db.get_chat(chat["id"], "someone-else@example.com"))
+        self.assertIsNone(
+            await self.db.update_chat(
+                chat["id"], {"title": "taken"}, user_email="someone-else@example.com"
+            )
+        )
+        updated = await self.db.update_chat(chat["id"], {"title": "updated"})
+
+        self.assertEqual(updated["title"], "updated")
+
+    async def test_message_paging_is_chronological(self):
+        chat = await self.db.create_chat()
+        for content in ("one", "two", "three"):
+            await self.db.add_message(chat["id"], "user", content)
+
+        page = await self.db.get_messages(chat["id"], limit=2)
+
+        self.assertEqual([message["content"] for message in page], ["two", "three"])
+
+    async def test_before_cursor_returns_only_older_messages(self):
+        chat = await self.db.create_chat()
+        messages = [
+            await self.db.add_message(chat["id"], "user", content)
+            for content in ("one", "two", "three")
+        ]
+
+        page = await self.db.get_messages(
+            chat["id"], limit=1, before=messages[2]["created_at"]
+        )
+
+        self.assertEqual([message["content"] for message in page], ["two"])
+
+    async def test_deletes_report_missing_rows(self):
+        chat = await self.db.create_chat()
+
+        self.assertFalse(await self.db.delete_chat("missing"))
+        self.assertFalse(await self.db.delete_memory("missing"))
+        self.assertTrue(await self.db.delete_chat(chat["id"]))
+        self.assertFalse(await self.db.delete_chat(chat["id"]))
+
+    async def test_search_escapes_like_wildcards_and_excludes_chat(self):
+        first = await self.db.create_chat(title="first")
+        second = await self.db.create_chat(title="second")
+        await self.db.add_message(first["id"], "user", "price is 100% today")
+        await self.db.add_message(second["id"], "user", "price is 100 units")
+
+        results = await self.db.search_cross_chat_history("100%", exclude_chat_id=first["id"])
+
+        self.assertEqual(len(results), 0)
+        matching = await self.db.search_cross_chat_history("100%")
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0]["chat_id"], first["id"])
+
+    async def test_local_records_migrate_in_foreign_key_order(self):
+        chat = await self.db.create_chat()
+        await self.db.add_message(chat["id"], "user", "preserve this")
+        await self.db.add_memory("remember this", chat_id=chat["id"])
+        await self.db.add_memory("orphaned memory", chat_id="deleted-chat-id")
+        requests = []
+
+        class FakeSupabaseClient:
+            async def post(self, url, headers, json):
+                requests.append((url, json))
+                return SimpleNamespace(status_code=201, text="")
+
+        error = await self.db._migrate_local_data(FakeSupabaseClient())
+
+        self.assertIsNone(error)
+        self.assertEqual(
+            [request[0].split("/rest/v1/")[1].split("?")[0] for request in requests],
+            ["chats", "messages", "memories"],
+        )
+        self.assertEqual(requests[1][1][0]["content"], "preserve this")
+        self.assertIsNone(requests[2][1][1]["chat_id"])
+
+
+class MemoryExtractionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_extracts_only_the_fact_and_deduplicates(self):
+        memory_db = AsyncMock()
+        memory_db.get_all_memories.return_value = []
+        with patch("memory.db", memory_db):
+            await auto_extract_and_learn(
+                "I prefer TypeScript. I like coffee.",
+                "Acknowledged.",
+                "chat-id",
+            )
+
+        self.assertEqual(memory_db.add_memory.await_count, 2)
+        facts = [call.kwargs["memory_text"] for call in memory_db.add_memory.await_args_list]
+        self.assertEqual(facts, ["TypeScript", "coffee"])
+
+
+if __name__ == "__main__":
+    unittest.main()

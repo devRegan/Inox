@@ -1,0 +1,469 @@
+import asyncio
+import hmac
+import json
+import secrets
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field, field_validator
+
+from config import (
+    AVAILABLE_MODELS,
+    DEFAULT_MODEL,
+    DEFAULT_USER_EMAIL,
+    DEFAULT_USER_NAME,
+)
+from database import db
+from groq_client import build_system_message, stream_groq_completion
+from memory import auto_extract_and_learn, retrieve_relevant_memory_context
+from search import (
+    execute_tavily_search,
+    format_search_context,
+    should_trigger_search,
+)
+
+app = FastAPI(
+    title="Ionx AI Platform Backend",
+    description="Backend API powering the Ionx AI Chatbot Workspace with Groq, Tavily, and Supabase.",
+    version="1.0.0",
+)
+ALLOWED_FRONTEND_ORIGINS = {
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+}
+SESSION_TOKEN = secrets.token_urlsafe(32)
+
+# Enable CORS for Next.js frontend (default port 3000 and any local port)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(ALLOWED_FRONTEND_ORIGINS),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
+
+@app.middleware("http")
+async def require_local_session(request: Request, call_next):
+    if request.url.path == "/api/session" or request.method == "OPTIONS":
+        return await call_next(request)
+    if request.url.path.startswith("/api/"):
+        authorization = request.headers.get("authorization", "")
+        supplied_token = authorization.removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(supplied_token, SESSION_TOKEN):
+            return JSONResponse(
+                {"detail": "Local app session required"},
+                status_code=401,
+            )
+    return await call_next(request)
+
+
+# ----------------- Request Models -----------------
+
+
+class CreateChatRequest(BaseModel):
+    title: Optional[str] = Field("New Conversation", max_length=200)
+    model: Optional[str] = DEFAULT_MODEL
+    system_prompt: Optional[str] = Field("", max_length=12000)
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, model: Optional[str]) -> Optional[str]:
+        if model is not None and model not in {item["id"] for item in AVAILABLE_MODELS}:
+            raise ValueError("Unsupported model")
+        return model
+
+
+class UpdateChatRequest(BaseModel):
+    title: Optional[str] = Field(None, max_length=200)
+    is_pinned: Optional[bool] = None
+    model: Optional[str] = None
+    system_prompt: Optional[str] = Field(None, max_length=12000)
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, model: Optional[str]) -> Optional[str]:
+        if model is not None and model not in {item["id"] for item in AVAILABLE_MODELS}:
+            raise ValueError("Unsupported model")
+        return model
+
+
+class ChatStreamRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=32000, description="User message prompt")
+    chat_id: Optional[str] = Field(None, description="Existing chat ID or None to start new")
+    model: Optional[str] = DEFAULT_MODEL
+    enable_web_search: Optional[bool] = True
+    enable_memory: Optional[bool] = True
+    system_prompt: Optional[str] = Field(None, max_length=12000)
+    retry_message_id: Optional[str] = None
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, model: Optional[str]) -> Optional[str]:
+        if model is not None and model not in {item["id"] for item in AVAILABLE_MODELS}:
+            raise ValueError("Unsupported model")
+        return model
+
+
+class CreateMemoryRequest(BaseModel):
+    memory_text: str = Field(..., min_length=1, max_length=1000)
+    category: Optional[
+        Literal["user_fact", "project_context", "preference", "decision", "technical_knowledge"]
+    ] = "user_fact"
+
+
+# ----------------- Status & Models Endpoints -----------------
+
+
+@app.get("/api/session")
+async def create_local_session(request: Request):
+    if request.headers.get("origin") not in ALLOWED_FRONTEND_ORIGINS:
+        raise HTTPException(status_code=403, detail="Frontend origin not allowed")
+    return {"token": SESSION_TOKEN}
+
+
+@app.get("/api/health")
+async def health_check():
+    supabase_status = await db.verify_supabase_tables()
+    return {
+        "status": "healthy",
+        "service": "Ionx AI Platform",
+        "user_email": DEFAULT_USER_EMAIL,
+        "default_model": DEFAULT_MODEL,
+        "supabase": supabase_status,
+    }
+
+
+@app.get("/api/supabase/status")
+async def get_supabase_status():
+    return await db.verify_supabase_tables()
+
+
+@app.get("/api/models")
+async def get_models():
+    return {
+        "default": DEFAULT_MODEL,
+        "models": AVAILABLE_MODELS,
+    }
+
+
+# ----------------- Chats Endpoints -----------------
+
+
+@app.get("/api/chats")
+async def list_chats():
+    chats = await db.get_chats(user_email=DEFAULT_USER_EMAIL)
+    return {"chats": chats}
+
+
+@app.post("/api/chats")
+async def create_new_chat(payload: CreateChatRequest):
+    chat = await db.create_chat(
+        title=payload.title or "New Conversation",
+        model=payload.model or DEFAULT_MODEL,
+        user_email=DEFAULT_USER_EMAIL,
+        system_prompt=payload.system_prompt or "",
+    )
+    return chat
+
+
+@app.get("/api/chats/{chat_id}")
+async def get_chat_details(chat_id: str):
+    chat = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    page = await db.get_messages(chat_id, limit=101)
+    return {
+        "chat": chat,
+        "messages": page[-100:],
+        "has_more": len(page) > 100,
+    }
+
+
+@app.get("/api/chats/{chat_id}/messages")
+async def get_older_chat_messages(
+    chat_id: str,
+    before: datetime,
+    limit: int = 100,
+):
+    chat = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    page = await db.get_messages(
+        chat_id,
+        limit=min(max(limit, 1), 100) + 1,
+        before=before.isoformat(),
+    )
+    return {
+        "messages": page[-100:],
+        "has_more": len(page) > 100,
+    }
+
+
+@app.patch("/api/chats/{chat_id}")
+async def update_chat_details(chat_id: str, payload: UpdateChatRequest):
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    updated = await db.update_chat(chat_id, updates, user_email=DEFAULT_USER_EMAIL)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    return updated
+
+
+@app.delete("/api/chats/{chat_id}")
+async def delete_chat_session(chat_id: str):
+    success = await db.delete_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+    if not success:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    return {"success": success}
+
+
+# ----------------- Cross-Chat Memories Endpoints -----------------
+
+
+@app.get("/api/memories")
+async def list_memories():
+    memories = await db.get_all_memories(user_email=DEFAULT_USER_EMAIL)
+    return {"memories": memories}
+
+
+@app.post("/api/memories")
+async def add_memory_item(payload: CreateMemoryRequest):
+    memory = await db.add_memory(
+        memory_text=payload.memory_text,
+        category=payload.category or "user_fact",
+        user_email=DEFAULT_USER_EMAIL,
+    )
+    return memory
+
+
+@app.delete("/api/memories/{memory_id}")
+async def remove_memory_item(memory_id: str):
+    success = await db.delete_memory(memory_id, user_email=DEFAULT_USER_EMAIL)
+    if not success:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"success": success}
+
+
+# ----------------- Global Message Search -----------------
+
+
+@app.get("/api/search")
+async def search_messages(q: str):
+    if not q.strip():
+        return {"results": []}
+    results = await db.search_cross_chat_history(
+        query=q, user_email=DEFAULT_USER_EMAIL, limit=15
+    )
+    return {"results": results}
+
+
+# ----------------- Streaming Chat Completion Endpoint -----------------
+
+
+@app.post("/api/chat/stream")
+async def stream_chat(payload: ChatStreamRequest):
+    """Real-time SSE streaming endpoint integrating Groq, Tavily, and Supabase memory."""
+
+    async def generate_events():
+        chat_id = payload.chat_id
+        retry_message_id = payload.retry_message_id
+
+        # 1. Initialize or find chat
+        if not chat_id:
+            chat = await db.create_chat(
+                title=payload.message[:35] + ("..." if len(payload.message) > 35 else ""),
+                model=payload.model or DEFAULT_MODEL,
+                user_email=DEFAULT_USER_EMAIL,
+                system_prompt=payload.system_prompt or "",
+            )
+            chat_id = chat["id"]
+            yield f"data: {json.dumps({'type': 'chat_created', 'chat': chat})}\n\n"
+        else:
+            existing_chat = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+            if not existing_chat:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'Chat not found.'})}\n\n"
+                return
+            if payload.model and payload.model != existing_chat.get("model"):
+                await db.update_chat(
+                    chat_id, {"model": payload.model}, user_email=DEFAULT_USER_EMAIL
+                )
+                existing_chat["model"] = payload.model
+
+        if retry_message_id:
+            existing_messages = await db.get_messages(chat_id)
+            if (
+                len(existing_messages) < 2
+                or existing_messages[-1].get("id") != retry_message_id
+                or existing_messages[-1].get("role") != "assistant"
+                or existing_messages[-2].get("role") != "user"
+                or existing_messages[-2].get("content") != payload.message
+            ):
+                yield f"data: {json.dumps({'type': 'error', 'message': 'This response can no longer be retried.'})}\n\n"
+                return
+
+        # Retrieve history before saving this message so it cannot be recalled as past context.
+        memory_context_str = ""
+        if payload.enable_memory:
+            yield f"data: {json.dumps({'type': 'status', 'stage': 'memory', 'detail': 'Accessing Supabase cross-chat memory...'})}\n\n"
+            mem_data = await retrieve_relevant_memory_context(
+                query=payload.message,
+                user_email=DEFAULT_USER_EMAIL,
+                exclude_chat_id=chat_id if retry_message_id else None,
+            )
+            if mem_data["has_context"]:
+                memory_context_str = mem_data["formatted_context"]
+                m_cnt = mem_data["memories_count"]
+                p_cnt = mem_data["past_messages_count"]
+                yield f"data: {json.dumps({'type': 'status', 'stage': 'memory_loaded', 'detail': f'Injected {m_cnt} memories & {p_cnt} past chat excerpts'})}\n\n"
+
+        # Save the user message after memory lookup.
+        if not retry_message_id:
+            user_msg = await db.add_message(
+                chat_id=chat_id,
+                role="user",
+                content=payload.message,
+            )
+            yield f"data: {json.dumps({'type': 'user_message_saved', 'message': user_msg})}\n\n"
+
+        # Search is automatic for detected current-information queries, or explicit via toggle.
+        sources_list: List[Dict[str, Any]] = []
+        search_context_str = ""
+        should_search = should_trigger_search(
+            payload.message, manual_toggle=bool(payload.enable_web_search)
+        )
+
+        if should_search:
+            yield f"data: {json.dumps({'type': 'status', 'stage': 'search', 'detail': f'Searching live web via Tavily...'})}\n\n"
+            search_data = await execute_tavily_search(payload.message, max_results=5)
+            sources_list = search_data.get("results", [])
+            search_context_str = format_search_context(search_data)
+            if search_data.get("error"):
+                yield f"data: {json.dumps({'type': 'warning', 'message': search_data['error']})}\n\n"
+
+            if sources_list:
+                yield f"data: {json.dumps({'type': 'sources', 'sources': sources_list})}\n\n"
+                yield f"data: {json.dumps({'type': 'status', 'stage': 'search_completed', 'detail': f'Found {len(sources_list)} live citations'})}\n\n"
+
+        # Build conversation history for Groq
+        history_msgs = await db.get_messages(chat_id, limit=20)
+        llm_messages: List[Dict[str, str]] = []
+
+        chat_obj = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+        custom_prompt = (
+            payload.system_prompt
+            if payload.system_prompt is not None
+            else (chat_obj or {}).get("system_prompt", "")
+        )
+        system_instruction = build_system_message(
+            memory_context=memory_context_str if payload.enable_memory else None,
+            search_context=search_context_str,
+            custom_system_prompt=custom_prompt,
+        )
+        llm_messages.append({"role": "system", "content": system_instruction})
+
+        for msg in history_msgs[-20:]:
+            if msg.get("id") == retry_message_id:
+                continue
+            role = msg.get("role")
+            if role in ("user", "assistant"):
+                llm_messages.append({
+                    "role": role,
+                    "content": msg.get("content", ""),
+                })
+
+        # 6. Stream completion from Groq API
+        yield f"data: {json.dumps({'type': 'status', 'stage': 'generating', 'detail': 'Generating response with Groq...'})}\n\n"
+
+        full_assistant_reply: List[str] = []
+        chosen_model = (chat_obj or {}).get("model") or payload.model or DEFAULT_MODEL
+
+        try:
+            async for token in stream_groq_completion(
+                messages=llm_messages,
+                model=chosen_model,
+            ):
+                full_assistant_reply.append(token)
+                yield f"data: {json.dumps({'type': 'token', 'token': token})}\n\n"
+        except Exception as exc:
+            import logging
+
+            logging.exception("Groq stream failed")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+            return
+
+        completed_text = "".join(full_assistant_reply)
+        if not completed_text.strip():
+            yield f"data: {json.dumps({'type': 'error', 'message': 'The model returned an empty response.'})}\n\n"
+            return
+
+        # 7. Persist assistant message in database
+        saved_msg = await db.add_message(
+            chat_id=chat_id,
+            role="assistant",
+            content=completed_text,
+            sources=sources_list,
+            metadata={"model": chosen_model, "has_search": bool(sources_list)},
+        )
+        if retry_message_id:
+            await db.delete_message(
+                retry_message_id,
+                chat_id,
+                user_email=DEFAULT_USER_EMAIL,
+            )
+
+        # 8. Background continuous learning: extract facts & insights into memories
+        task = asyncio.create_task(
+            auto_extract_and_learn(
+                user_message=payload.message,
+                assistant_message=completed_text,
+                chat_id=chat_id,
+                user_email=DEFAULT_USER_EMAIL,
+            )
+        )
+        task.add_done_callback(_report_background_task_error)
+
+        # 9. Update chat title if first message
+        chat_obj = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+        chat_title = chat_obj.get("title", "New Conversation") if chat_obj else "New Conversation"
+
+        yield f"data: {json.dumps({'type': 'done', 'chat_id': chat_id, 'message_id': saved_msg['id'], 'title': chat_title})}\n\n"
+
+    async def event_generator():
+        try:
+            async for event in generate_events():
+                yield event
+        except Exception as exc:
+            import logging
+
+            logging.exception("Chat stream failed")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+def _report_background_task_error(task: asyncio.Task) -> None:
+    import logging
+
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error:
+        logging.error(
+            "Background memory learning failed",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

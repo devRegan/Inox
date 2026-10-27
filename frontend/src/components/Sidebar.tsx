@@ -1,0 +1,325 @@
+"use client";
+
+import React, { useState } from "react";
+import Image from "next/image";
+import { Chat } from "@/types";
+
+interface SidebarProps {
+  chats: Chat[];
+  currentChatId: string | null;
+  onSelectChat: (chatId: string) => void;
+  onNewChat: () => void;
+  onDeleteChat: (chatId: string) => void;
+  onUpdateChatTitle: (chatId: string, newTitle: string) => void;
+  onTogglePin: (chatId: string, currentPinned: boolean) => void;
+  onOpenSettings: () => void;
+  memoriesCount: number;
+  supabaseReady: boolean;
+  isOpenMobile: boolean;
+  isOpenDesktop: boolean;
+  onCloseMobile: () => void;
+}
+
+export default function Sidebar({
+  chats,
+  currentChatId,
+  onSelectChat,
+  onNewChat,
+  onDeleteChat,
+  onUpdateChatTitle,
+  onTogglePin,
+  onOpenSettings,
+  memoriesCount,
+  supabaseReady,
+  isOpenMobile,
+  isOpenDesktop,
+  onCloseMobile,
+}: SidebarProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeMenuChatId, setActiveMenuChatId] = useState<string | null>(null);
+  const [editingChatId, setEditingChatId] = useState<string | null>(null);
+  const [editTitleValue, setEditTitleValue] = useState("");
+
+  const filteredChats = chats.filter((c) =>
+    c.title.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const startEditing = (chat: Chat, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingChatId(chat.id);
+    setEditTitleValue(chat.title);
+    setActiveMenuChatId(null);
+  };
+
+  const saveEditing = (chatId: string, e: React.FormEvent | React.MouseEvent) => {
+    e.stopPropagation();
+    if (editTitleValue.trim()) {
+      onUpdateChatTitle(chatId, editTitleValue.trim());
+    }
+    setEditingChatId(null);
+  };
+
+  return (
+    <>
+      {/* Mobile Backdrop */}
+      {isOpenMobile && (
+        <div
+          onClick={onCloseMobile}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+        />
+      )}
+
+      {/* Persistent Left Sidebar */}
+      <aside
+        className={`fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-white/5 select-none transition-transform duration-200 ${
+          isOpenMobile ? "translate-x-0" : isOpenDesktop ? "-translate-x-full lg:translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex flex-col flex-1 min-h-0">
+          {/* Top Brand Header */}
+          <div className="h-14 px-space-md flex items-center justify-between border-b border-white/[0.04]">
+            <div
+              className="flex items-center gap-2 cursor-pointer group"
+              onClick={onNewChat}
+            >
+              <Image
+                alt="Ionx Logo"
+                className="h-6 w-6 object-contain rounded-md"
+                src="/ionx-logo.png"
+                width={24}
+                height={24}
+              />
+              <span className="text-sm font-semibold tracking-tight text-on-surface group-hover:text-primary transition-colors">
+                Ionx
+              </span>
+            </div>
+            <button
+              onClick={onCloseMobile}
+              aria-label="Close sidebar"
+              className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[17px]">close</span>
+            </button>
+          </div>
+
+          {/* New Chat & Search Input Cluster */}
+          <div className="p-space-md flex flex-col gap-2">
+            <button
+              onClick={() => {
+                onNewChat();
+                if (isOpenMobile) onCloseMobile();
+              }}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface transition-all shadow-sm border border-white/5 cursor-pointer group"
+            >
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-[16px] group-hover:rotate-12 transition-transform">
+                  auto_awesome
+                </span>
+                <span className="text-xs font-medium">New Chat</span>
+              </div>
+              <span className="font-label-mono text-[10px] text-on-surface-variant bg-surface-container-lowest px-1.5 py-0.5 rounded border border-white/5">
+                ⌘N
+              </span>
+            </button>
+
+            <div className="relative flex items-center">
+              <span className="material-symbols-outlined absolute left-2.5 text-outline text-[15px]">
+                search
+              </span>
+              <input
+                className="w-full bg-surface-container-low pl-8 pr-3 py-1.5 rounded-md text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 border border-white/5 transition-all"
+                placeholder="Search chats..."
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Chat Navigation River - Clean Subtle Rounded-md Highlights */}
+          <nav className="flex-1 overflow-y-auto px-space-md py-1 flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
+              {filteredChats.map((chat) => {
+                const isActive = chat.id === currentChatId;
+                const isEditing = editingChatId === chat.id;
+
+                if (isEditing) {
+                  return (
+                    <form
+                      key={chat.id}
+                      onSubmit={(e) => saveEditing(chat.id, e)}
+                      className="flex items-center gap-1 rounded-md px-2.5 py-1.5 bg-surface-container-high border border-primary/40"
+                    >
+                      <input
+                        type="text"
+                        value={editTitleValue}
+                        onChange={(e) => setEditTitleValue(e.target.value)}
+                        autoFocus
+                        className="w-full bg-transparent text-xs text-on-surface focus:outline-none font-body-sm"
+                      />
+                      <button
+                        type="submit"
+                        className="text-secondary hover:text-white p-0.5 cursor-pointer"
+                        title="Save"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">
+                          check
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingChatId(null)}
+                        className="text-outline hover:text-white p-0.5 cursor-pointer"
+                        title="Cancel"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">
+                          close
+                        </span>
+                      </button>
+                    </form>
+                  );
+                }
+
+                return (
+                  <div
+                    key={chat.id}
+                    onClick={() => {
+                      onSelectChat(chat.id);
+                      if (isOpenMobile) onCloseMobile();
+                    }}
+                    className={`group relative flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-surface-container-high text-on-surface font-medium"
+                        : "text-on-surface-variant hover:bg-surface-container-high/60 hover:text-on-surface"
+                    }`}
+                  >
+                    <span className="truncate flex-1 pr-1 font-body-sm">
+                      {chat.title}
+                    </span>
+
+                    {/* Chat Options Button */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveMenuChatId(
+                          activeMenuChatId === chat.id ? null : chat.id
+                        );
+                      }}
+                      className={`${
+                        isActive ? "opacity-80" : "opacity-0"
+                      } group-hover:opacity-100 hover:bg-white/10 p-1 rounded transition-all shrink-0 flex items-center justify-center cursor-pointer`}
+                      title="Chat options"
+                    >
+                      <svg
+                        className="w-3.5 h-3.5 text-outline group-hover:text-on-surface transition-colors"
+                        fill="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path>
+                      </svg>
+                    </button>
+
+                    {/* Dropdown Menu */}
+                    {activeMenuChatId === chat.id && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveMenuChatId(null);
+                          }}
+                        />
+                        <div className="absolute right-0 top-8 z-40 w-36 rounded-md bg-surface-container-high border border-white/10 shadow-2xl py-1 text-xs text-on-surface">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onTogglePin(chat.id, chat.is_pinned);
+                              setActiveMenuChatId(null);
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">
+                              {chat.is_pinned ? "keep_off" : "keep"}
+                            </span>
+                            <span>{chat.is_pinned ? "Unpin" : "Pin"}</span>
+                          </button>
+                          <button
+                            onClick={(e) => startEditing(chat, e)}
+                            className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">
+                              edit
+                            </span>
+                            <span>Rename</span>
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteChat(chat.id);
+                              setActiveMenuChatId(null);
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-error-container text-error flex items-center gap-2 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[13px]">
+                              delete
+                            </span>
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+
+              {filteredChats.length === 0 && (
+                <div className="py-8 text-center text-xs text-outline font-body-sm">
+                  No conversations yet.
+                </div>
+              )}
+            </div>
+          </nav>
+        </div>
+
+        {/* Bottom Profile Footer: Single Clean Regan Dev Account Card (NO OVERLAPS) */}
+        <div className="p-space-md border-t border-white/[0.04] bg-surface-container-lowest">
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className="flex items-center gap-2.5 min-w-0 cursor-pointer group flex-1"
+              onClick={onOpenSettings}
+              title="Open Workspace Settings & Memory Brain"
+            >
+              {/* Single Monogram Avatar for Regan Dev */}
+              <div className="w-8 h-8 rounded-md bg-surface-container-high border border-white/10 flex items-center justify-center text-primary font-bold text-xs shrink-0 shadow-sm group-hover:border-primary/40 transition-colors">
+                R
+              </div>
+
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                  Regan Dev
+                </span>
+                <span className="text-[11px] text-outline font-label-mono truncate">
+                  reganddev@gmail.com
+                </span>
+                <span className="text-[10px] text-outline truncate">
+                  {memoriesCount} memories · {supabaseReady ? "Cloud synced" : "Local storage"}
+                </span>
+              </div>
+            </div>
+
+            <button
+              onClick={onOpenSettings}
+              aria-label="Workspace settings"
+              className="flex items-center justify-center w-7 h-7 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer shrink-0"
+              title="Workspace settings"
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                settings
+              </span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}

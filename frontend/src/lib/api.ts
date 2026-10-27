@@ -1,0 +1,173 @@
+import { Chat, ChatDetails, Memory, Message, ModelInfo } from "@/types";
+
+const BACKEND_URL =
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+
+let sessionTokenRequest: Promise<string> | null = null;
+
+async function getSessionToken(): Promise<string> {
+  if (!sessionTokenRequest) {
+    sessionTokenRequest = fetch(`${BACKEND_URL}/api/session`, {
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not establish local app session");
+        const data = (await response.json()) as { token?: string };
+        if (!data.token) throw new Error("Backend returned no local session token");
+        return data.token;
+      })
+      .catch((error: unknown) => {
+        sessionTokenRequest = null;
+        throw error;
+      });
+  }
+  return sessionTokenRequest;
+}
+
+export async function apiFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {}
+): Promise<Response> {
+  const send = async (token: string) => {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    return fetch(input, { ...init, headers });
+  };
+  let response = await send(await getSessionToken());
+  if (response.status === 401) {
+    sessionTokenRequest = null;
+    response = await send(await getSessionToken());
+  }
+  return response;
+}
+
+export async function fetchHealth() {
+  const res = await apiFetch(`${BACKEND_URL}/api/health`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Backend offline");
+  return res.json();
+}
+
+export async function fetchSupabaseStatus() {
+  const res = await apiFetch(`${BACKEND_URL}/api/supabase/status`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Could not check Supabase status");
+  return res.json();
+}
+
+export async function fetchModels(): Promise<{
+  default: string;
+  models: ModelInfo[];
+}> {
+  const res = await apiFetch(`${BACKEND_URL}/api/models`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch models");
+  return res.json();
+}
+
+export async function fetchChats(): Promise<Chat[]> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch chats");
+  const data = await res.json();
+  return data.chats || [];
+}
+
+export async function fetchChatDetails(
+  chatId: string
+): Promise<ChatDetails> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats/${chatId}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("Failed to fetch chat details");
+  return res.json();
+}
+
+export async function fetchOlderMessages(
+  chatId: string,
+  before: string
+): Promise<{ messages: Message[]; has_more: boolean }> {
+  const params = new URLSearchParams({ before, limit: "100" });
+  const res = await apiFetch(
+    `${BACKEND_URL}/api/chats/${chatId}/messages?${params.toString()}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) throw new Error("Failed to load older messages");
+  return res.json();
+}
+
+export async function createChat(
+  title: string = "New Conversation",
+  model?: string
+): Promise<Chat> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe({ title, model }),
+  });
+  if (!res.ok) throw new Error("Failed to create chat");
+  return res.json();
+}
+
+export async function updateChat(
+  chatId: string,
+  updates: Partial<Chat>
+): Promise<Chat> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats/${chatId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe(updates),
+  });
+  if (!res.ok) throw new Error("Failed to update chat");
+  return res.json();
+}
+
+export async function deleteChat(chatId: string): Promise<boolean> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats/${chatId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete chat");
+  const data = await res.json();
+  return data.success;
+}
+
+export async function fetchMemories(): Promise<Memory[]> {
+  const res = await apiFetch(`${BACKEND_URL}/api/memories`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch memories");
+  const data = await res.json();
+  return data.memories || [];
+}
+
+export async function addMemory(
+  memory_text: string,
+  category: string = "user_fact"
+): Promise<Memory> {
+  const res = await apiFetch(`${BACKEND_URL}/api/memories`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe({ memory_text, category }),
+  });
+  if (!res.ok) throw new Error("Failed to add memory");
+  return res.json();
+}
+
+export async function deleteMemory(memoryId: string): Promise<boolean> {
+  const res = await apiFetch(`${BACKEND_URL}/api/memories/${memoryId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete memory");
+  const data = await res.json();
+  return data.success;
+}
+
+export async function searchMessages(query: string) {
+  const res = await apiFetch(
+    `${BACKEND_URL}/api/search?q=${encodeURIComponent(query)}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) throw new Error("Search failed");
+  const data = await res.json();
+  return data.results || [];
+}
+
+function jsonStringifySafe(obj: object): string {
+  return JSON.stringify(obj);
+}
