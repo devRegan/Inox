@@ -55,15 +55,23 @@ export default function Home() {
   const streamFrameRef = useRef<number | null>(null);
 
   const loadInitialData = useCallback(async () => {
-    try {
-      // 1. Fetch available models
-      const modelsData = await fetchModels();
-      if (modelsData.models?.length) {
-        setModels(modelsData.models);
-        setSelectedModel(modelsData.default || modelsData.models[0].id);
+    const [modelsResult, chatsResult, memoriesResult, supabaseResult] =
+      await Promise.allSettled([
+        fetchModels(),
+        fetchChats(),
+        fetchMemories(),
+        fetchSupabaseStatus(),
+      ]);
+
+    if (modelsResult.status === "fulfilled" && modelsResult.value.models?.length) {
+      setModels(modelsResult.value.models);
+      setSelectedModel(
+        modelsResult.value.default || modelsResult.value.models[0].id
+      );
+    } else {
+      if (modelsResult.status === "rejected") {
+        console.warn("Could not load models from backend:", modelsResult.reason);
       }
-    } catch (e) {
-      console.warn("Could not load models from backend:", e);
       setModels([
         {
           id: "openai/gpt-oss-120b",
@@ -82,32 +90,26 @@ export default function Home() {
       ]);
     }
 
-    try {
-      // 2. Fetch chats
-      const chatsList = await fetchChats();
-      setChats(chatsList);
+    if (chatsResult.status === "fulfilled") {
+      setChats(chatsResult.value);
       currentChatIdRef.current = null;
       setCurrentChatId(null);
       setMessages([]);
       setHasOlderMessages(false);
-    } catch (e) {
-      console.warn("Could not load chats:", e);
+    } else {
+      console.warn("Could not load chats:", chatsResult.reason);
     }
 
-    try {
-      // 3. Fetch cross-chat memories
-      const mems = await fetchMemories();
-      setMemories(mems);
-    } catch (e) {
-      console.warn("Could not load memories:", e);
+    if (memoriesResult.status === "fulfilled") {
+      setMemories(memoriesResult.value);
+    } else {
+      console.warn("Could not load memories:", memoriesResult.reason);
     }
 
-    try {
-      // 4. Check Supabase connection status
-      const sbStatus = await fetchSupabaseStatus();
-      setSupabaseReady(Boolean(sbStatus.ready));
-    } catch (e) {
-      console.warn("Could not check Supabase status:", e);
+    if (supabaseResult.status === "fulfilled") {
+      setSupabaseReady(Boolean(supabaseResult.value.ready));
+    } else {
+      console.warn("Could not check Supabase status:", supabaseResult.reason);
     }
   }, []);
 
@@ -472,7 +474,7 @@ export default function Home() {
   const currentChat = chats.find((c) => c.id === currentChatId);
 
   return (
-    <div className="min-h-screen bg-surface-container-lowest text-on-surface relative flex flex-col font-body-md antialiased overflow-hidden">
+    <div className="ionx-app-scale min-h-screen bg-surface-container-lowest text-on-surface relative flex flex-col font-body-md antialiased overflow-hidden">
       {/* Left Sidebar from Design.html */}
       <Sidebar
         chats={chats}
@@ -483,8 +485,6 @@ export default function Home() {
         onUpdateChatTitle={handleUpdateChatTitle}
         onTogglePin={handleTogglePin}
         onOpenSettings={() => setSettingsModalOpen(true)}
-        memoriesCount={memories.length}
-        supabaseReady={supabaseReady}
         isOpenMobile={mobileSidebarOpen}
         isOpenDesktop={desktopSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -503,9 +503,7 @@ export default function Home() {
         models={models}
         selectedModel={selectedModel}
         onSelectModel={handleSelectModel}
-        enableWebSearch={enableWebSearch}
         onToggleWebSearch={() => setEnableWebSearch(!enableWebSearch)}
-        enableMemory={enableMemory}
         onToggleMemory={() => setEnableMemory(!enableMemory)}
         onSendMessage={handleSendMessage}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}

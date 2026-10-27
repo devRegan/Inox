@@ -17,9 +17,7 @@ interface ChatAreaProps {
   models: ModelInfo[];
   selectedModel: string;
   onSelectModel: (modelId: string) => void;
-  enableWebSearch: boolean;
   onToggleWebSearch: () => void;
-  enableMemory: boolean;
   onToggleMemory: () => void;
   onSendMessage: (text: string, retryMessageId?: string) => void;
   onOpenMobileSidebar: () => void;
@@ -44,9 +42,7 @@ export default function ChatArea({
   models,
   selectedModel,
   onSelectModel,
-  enableWebSearch,
   onToggleWebSearch,
-  enableMemory,
   onToggleMemory,
   onSendMessage,
   onOpenMobileSidebar,
@@ -131,7 +127,9 @@ export default function ChatArea({
   };
 
   return (
-    <div className={`ionx-workspace-container min-h-screen flex flex-col w-full pl-0 transition-[padding] duration-200 ${isSidebarOpen ? "lg:pl-64" : "lg:pl-0"}`}>
+    <div
+      className={`ionx-workspace-container min-h-screen flex flex-col w-full pl-0 transition-[padding] duration-200 ${isSidebarOpen ? "lg:pl-64" : "lg:pl-0"}`}
+    >
       {/* Top Header - Clean & Minimal, all clutter removed */}
       <header className={`fixed top-0 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-xl z-40 border-b border-white/[0.04] transition-[left] duration-200 ${isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"}`}>
         <div className="h-14 w-full px-space-md flex items-center justify-between">
@@ -142,7 +140,7 @@ export default function ChatArea({
               className="hidden lg:flex p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
               title={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">
                 {isSidebarOpen ? "dock_to_left" : "dock_to_right"}
               </span>
             </button>
@@ -152,7 +150,7 @@ export default function ChatArea({
               className="lg:hidden p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
               title="Open sidebar"
             >
-              <span className="material-symbols-outlined text-[18px]">menu</span>
+              <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">menu</span>
             </button>
             {currentChatId && (
               <span className="truncate text-xs font-medium text-on-surface-variant">
@@ -176,7 +174,7 @@ export default function ChatArea({
               }}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-medium border border-white/5 transition-all cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[15px]">ios_share</span>
+              <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">ios_share</span>
               <span className="hidden sm:inline">Share</span>
             </button>
           </div>
@@ -241,7 +239,7 @@ export default function ChatArea({
                         className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-on-surface-variant hover:text-on-surface rounded-md hover:bg-surface-container-high cursor-pointer"
                         title="Edit message"
                       >
-                        <span className="material-symbols-outlined text-[13px]">edit</span>
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">edit</span>
                       </button>
                     </div>
                     <div className="flex items-start gap-2.5 max-w-2xl">
@@ -284,7 +282,7 @@ export default function ChatArea({
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="w-full bg-surface-container-low/50 border border-white/5 rounded-lg p-2.5 space-y-1.5">
                       <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
-                        <span className="material-symbols-outlined text-[14px]">travel_explore</span>
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">travel_explore</span>
                         <span>LIVE WEB CITATIONS ({msg.sources.length})</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -297,7 +295,7 @@ export default function ChatArea({
                             className="p-2 rounded-md bg-surface-container hover:bg-surface-container-high border border-white/5 text-xs text-on-surface flex items-center justify-between group transition-colors"
                           >
                             <span className="truncate pr-2 font-body-sm text-xs">{s.title}</span>
-                            <span className="material-symbols-outlined text-[12px] text-outline group-hover:text-primary shrink-0">
+                            <span className="material-symbols-outlined !text-white bg-transparent text-[12px] shrink-0">
                               open_in_new
                             </span>
                           </a>
@@ -318,7 +316,7 @@ export default function ChatArea({
                       className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
                       title="Copy response"
                     >
-                      <span className="material-symbols-outlined text-[14px]">
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
                         {copiedMsgId === msg.id ? "check" : "content_copy"}
                       </span>
                       <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
@@ -333,7 +331,7 @@ export default function ChatArea({
                       className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
                       title="Regenerate"
                     >
-                      <span className="material-symbols-outlined text-[14px]">refresh</span>
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">refresh</span>
                       <span>Retry</span>
                     </button>
                     <button
@@ -348,7 +346,7 @@ export default function ChatArea({
                       }`}
                       title="Helpful"
                     >
-                      <span className="material-symbols-outlined text-[15px]">thumb_up</span>
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">thumb_up</span>
                     </button>
                     <button
                       onClick={() =>
@@ -362,7 +360,7 @@ export default function ChatArea({
                       }`}
                       title="Not helpful"
                     >
-                      <span className="material-symbols-outlined text-[15px]">thumb_down</span>
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">thumb_down</span>
                     </button>
                   </div>
                 </div>
@@ -394,7 +392,7 @@ export default function ChatArea({
               {/* Streaming Status Card */}
               <div className="w-full bg-surface-container-low/70 border border-white/5 p-2 rounded-lg">
                 <div className="flex items-center gap-2 text-xs text-on-surface px-1">
-                  <span className="material-symbols-outlined text-[15px] text-tertiary animate-spin">
+                  <span className="material-symbols-outlined !text-white bg-transparent text-[15px] animate-spin">
                     psychology
                   </span>
                   <span className="font-medium">Live status</span>
@@ -441,43 +439,43 @@ export default function ChatArea({
 
         {/* Floating Fixed Console Dock Container */}
         <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-md pointer-events-none flex flex-col items-center dock-container transition-[left] duration-200 ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
-          <div className="w-full max-w-3xl pointer-events-auto flex flex-col gap-1.5">
+          <div className="w-full max-w-3xl pointer-events-auto flex flex-col gap-1">
             {/* Main Input Box - Square-rounded (8px) matching other content boxes */}
             <form
               onSubmit={handleSubmit}
-              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-3 flex flex-col gap-2 relative transition-all focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
+              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2.5 flex flex-col gap-2 relative transition-all focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
               style={{ borderRadius: "8px" }}
             >
               {/* Textarea Input Field */}
               <textarea
                 ref={textareaRef}
-                rows={2}
+                rows={1}
                 value={inputText}
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask anything or synthesize code..."
-                className="w-full bg-transparent resize-none text-on-surface placeholder:text-outline text-sm px-2 pt-1 focus:outline-none max-h-36 overflow-y-auto"
+                className="w-full bg-transparent resize-none text-on-surface placeholder:text-outline text-sm px-1.5 pr-10 pt-1 focus:outline-none max-h-36 overflow-y-auto"
               />
 
               {/* Dock Bottom Controls Cluster */}
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between pt-0.5">
                 {/* Left Utilities Group: Model Selector Inside Here! */}
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center gap-1 flex-wrap">
                   {/* Model Selector Dropdown inside Prompt Box */}
                   <div className="relative">
                     <button
                       type="button"
                       onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface text-xs font-medium border border-white/10 shadow-sm transition-all cursor-pointer group"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-on-surface border border-white/10 shadow-sm transition-all cursor-pointer"
                       title="Select AI Model"
                     >
-                      <span className="material-symbols-outlined text-primary text-[15px] group-hover:rotate-12 transition-transform">
-                        smart_toy
-                      </span>
                       <span className="font-medium text-xs tracking-tight">
                         {activeModelObj.name}
                       </span>
-                      <span className="material-symbols-outlined text-[14px] text-outline">
+                      <span
+                        className="material-symbols-outlined !text-white bg-transparent"
+                        style={{ fontSize: "11px" }}
+                      >
                         {modelDropdownOpen ? "expand_more" : "expand_less"}
                       </span>
                     </button>
@@ -523,7 +521,7 @@ export default function ChatArea({
                                   </p>
                                 </div>
                                 {selectedModel === model.id && (
-                                  <span className="material-symbols-outlined text-[15px] text-primary shrink-0 mt-0.5">
+                                  <span className="material-symbols-outlined !text-white bg-transparent text-[15px] shrink-0 mt-0.5">
                                     check
                                   </span>
                                 )}
@@ -539,14 +537,13 @@ export default function ChatArea({
                   <button
                     type="button"
                     onClick={onToggleWebSearch}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs transition-all cursor-pointer ${
-                      enableWebSearch
-                        ? "bg-secondary/15 text-secondary border border-secondary/30 shadow-[0_0_8px_rgba(78,222,163,0.15)]"
-                        : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high border border-white/5"
-                    }`}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-on-surface border border-white/10 shadow-sm transition-all cursor-pointer"
                     title="Toggle Tavily Real-Time Web Search"
                   >
-                    <span className="material-symbols-outlined text-[14px]">
+                    <span
+                      className="material-symbols-outlined !text-white bg-transparent"
+                      style={{ fontSize: "12px" }}
+                    >
                       travel_explore
                     </span>
                     <span className="hidden sm:inline font-medium">Search</span>
@@ -556,14 +553,13 @@ export default function ChatArea({
                   <button
                     type="button"
                     onClick={onToggleMemory}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs transition-all cursor-pointer ${
-                      enableMemory
-                        ? "bg-tertiary/15 text-tertiary border border-tertiary/30 shadow-[0_0_8px_rgba(221,183,255,0.15)]"
-                        : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high border border-white/5"
-                    }`}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-on-surface border border-white/10 shadow-sm transition-all cursor-pointer"
                     title="Toggle Supabase Continuous Memory"
                   >
-                    <span className="material-symbols-outlined text-[14px]">
+                    <span
+                      className="material-symbols-outlined !text-white bg-transparent"
+                      style={{ fontSize: "12px" }}
+                    >
                       psychology
                     </span>
                     <span className="hidden sm:inline font-medium">Memory</span>
@@ -572,15 +568,18 @@ export default function ChatArea({
                 </div>
 
                 {/* Right Action Group */}
-                <div className="flex items-center gap-2">
+                <div className="absolute right-2 top-1/2 -translate-y-1/2">
                   {isStreaming ? (
                     <button
                       type="button"
                       onClick={onStopStreaming}
-                      className="w-7 h-7 rounded-md bg-error hover:bg-error-container text-on-error flex items-center justify-center shadow-md transition-all active:scale-95 cursor-pointer"
+                      className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95 cursor-pointer"
                       title="Stop generation"
                     >
-                      <span className="material-symbols-outlined text-[14px]">
+                      <span
+                        className="material-symbols-outlined !text-white bg-transparent"
+                        style={{ fontSize: "14px", fontWeight: 700 }}
+                      >
                         stop
                       </span>
                     </button>
@@ -588,10 +587,13 @@ export default function ChatArea({
                     <button
                       type="submit"
                       disabled={!inputText.trim() || isCreatingChat}
-                      className="w-7 h-7 rounded-md bg-primary hover:bg-primary-fixed-dim text-on-primary flex items-center justify-center shadow-md transition-all active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                       title="Send message"
                     >
-                      <span className="material-symbols-outlined text-[16px]">
+                      <span
+                        className="material-symbols-outlined !text-white bg-transparent"
+                        style={{ fontSize: "14px", fontWeight: 700 }}
+                      >
                         arrow_upward
                       </span>
                     </button>

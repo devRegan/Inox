@@ -89,12 +89,12 @@ export default function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
+    <div className="settings-modal-ui fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
       <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-surface-container-low border border-white/10 shadow-2xl overflow-hidden">
         {/* Modal Header */}
         <div className="h-14 px-space-md flex items-center justify-between border-b border-white/5 bg-surface-container shadow-[0_1px_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center gap-space-sm">
-            <span className="material-symbols-outlined text-[20px] text-primary">
+            <span className="material-symbols-outlined !text-white bg-transparent text-[20px]">
               settings
             </span>
             <span className="font-headline-md text-headline-md text-on-surface font-semibold text-base">
@@ -105,7 +105,7 @@ export default function SettingsModal({
             onClick={onClose}
             className="flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
           >
-            <span className="material-symbols-outlined text-[18px]">close</span>
+            <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">close</span>
           </button>
         </div>
 
@@ -119,7 +119,7 @@ export default function SettingsModal({
                 : "border-transparent text-on-surface-variant hover:text-on-surface"
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">psychology</span>
+            <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">psychology</span>
             <span>Memory Brain</span>
             <span className="font-label-mono text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container text-on-surface-variant">
               {memories.length}
@@ -134,7 +134,7 @@ export default function SettingsModal({
                 : "border-transparent text-on-surface-variant hover:text-on-surface"
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">database</span>
+            <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">database</span>
             <span>Supabase Cloud</span>
             <span
               className={`w-2 h-2 rounded-full ${
@@ -151,10 +151,10 @@ export default function SettingsModal({
                 : "border-transparent text-on-surface-variant hover:text-on-surface"
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">
+            <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">
               account_circle
             </span>
-            <span>Profile & System</span>
+            <span>Account Settings</span>
           </button>
         </div>
 
@@ -201,7 +201,7 @@ export default function SettingsModal({
                     disabled={isSubmitting || !newFactText.trim()}
                     className="flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-primary-fixed-dim text-on-primary text-label-sm font-label-sm disabled:opacity-40 transition-all cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-[14px]">add</span>
+                    <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">add</span>
                     <span>Save</span>
                   </button>
                 </div>
@@ -209,7 +209,7 @@ export default function SettingsModal({
 
               {/* Search Memory Bar */}
               <div className="relative flex items-center">
-                <span className="material-symbols-outlined absolute left-2.5 text-on-surface-variant text-[16px]">
+                <span className="material-symbols-outlined !text-white bg-transparent absolute left-2.5 text-[16px]">
                   search
                 </span>
                 <input
@@ -246,7 +246,7 @@ export default function SettingsModal({
                       className="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error hover:bg-surface-container-high rounded transition-all cursor-pointer"
                       title="Delete memory"
                     >
-                      <span className="material-symbols-outlined text-[16px]">
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
                         delete
                       </span>
                     </button>
@@ -299,7 +299,7 @@ export default function SettingsModal({
                   className="flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm border border-white/5 transition-all cursor-pointer"
                 >
                   <span
-                    className={`material-symbols-outlined text-[14px] ${
+                    className={`material-symbols-outlined !text-white bg-transparent text-[14px] ${
                       checkingSupabase ? "animate-spin" : ""
                     }`}
                   >
@@ -330,7 +330,7 @@ export default function SettingsModal({
                       className="inline-flex items-center gap-1 text-primary hover:underline text-xs"
                     >
                       <span>Open Dashboard</span>
-                      <span className="material-symbols-outlined text-[12px]">
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[12px]">
                         open_in_new
                       </span>
                     </a>
@@ -341,7 +341,7 @@ export default function SettingsModal({
                       onClick={handleCopySchemaPath}
                       className="flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-high text-xs font-label-mono text-on-surface cursor-pointer"
                     >
-                      <span className="material-symbols-outlined text-[13px]">
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
                         {copiedSchema ? "check" : "content_copy"}
                       </span>
                       <span>{copiedSchema ? "Copied 'Supabase.sql'" : "Supabase.sql"}</span>
@@ -368,6 +368,21 @@ export default function SettingsModal({
                   <p className="text-xs text-outline font-label-mono">
                     reganddev@gmail.com
                   </p>
+                </div>
+              </div>
+
+              <div className="rounded-md bg-surface-container border border-white/5 divide-y divide-white/5">
+                <div className="flex items-center justify-between gap-4 px-3 py-2.5">
+                  <span className="text-xs text-on-surface-variant">Email</span>
+                  <span className="text-xs text-on-surface font-label-mono">
+                    reganddev@gmail.com
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-4 px-3 py-2.5">
+                  <span className="text-xs text-on-surface-variant">Memory sync</span>
+                  <span className="text-xs text-on-surface">
+                    {memories.length} memories · {supabaseReady ? "Cloud synced" : "Local storage"}
+                  </span>
                 </div>
               </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -114,7 +114,7 @@ function CodeBlock({ language, value }: CodeBlockProps) {
             className="flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-sm font-label-sm transition-all cursor-pointer"
             title="Copy code"
           >
-            <span className="material-symbols-outlined text-[14px]">
+            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
               {copied ? "check" : "content_copy"}
             </span>
             <span>{copied ? "Copied!" : "Copy"}</span>
@@ -124,7 +124,7 @@ function CodeBlock({ language, value }: CodeBlockProps) {
             className="flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-secondary text-label-sm font-label-sm transition-all cursor-pointer"
             title="Run snippet"
           >
-            <span className="material-symbols-outlined text-[14px]">play_arrow</span>
+            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">play_arrow</span>
             <span>Run</span>
           </button>
         </div>
@@ -138,7 +138,7 @@ function CodeBlock({ language, value }: CodeBlockProps) {
   );
 }
 
-export default function MarkdownRenderer({ content }: { content: string }) {
+function MarkdownRenderer({ content }: { content: string }) {
   return (
     <div className="w-full text-on-surface font-body-lg text-body-lg leading-relaxed space-y-3">
       <ReactMarkdown
@@ -175,7 +175,7 @@ export default function MarkdownRenderer({ content }: { content: string }) {
                 className="inline-flex items-center gap-1 text-primary hover:text-primary-fixed-dim underline underline-offset-4 font-medium transition-colors"
               >
                 {children}
-                <span className="material-symbols-outlined text-[13px] opacity-70">
+                <span className="material-symbols-outlined !text-white bg-transparent text-[13px] opacity-70">
                   open_in_new
                 </span>
               </a>
@@ -205,7 +205,7 @@ export default function MarkdownRenderer({ content }: { content: string }) {
           h4({ children }) {
             return (
               <h4 className="font-headline-md text-headline-md text-on-surface font-semibold mt-space-sm flex items-center gap-2">
-                <span className="material-symbols-outlined text-secondary">speed</span>
+                <span className="material-symbols-outlined !text-white bg-transparent">speed</span>
                 {children}
               </h4>
             );
@@ -230,7 +230,7 @@ export default function MarkdownRenderer({ content }: { content: string }) {
           blockquote({ children }) {
             return (
               <div className="bg-surface-container p-space-md flex gap-space-sm items-start shadow-sm rounded-md my-4 border border-white/5">
-                <span className="material-symbols-outlined text-secondary text-[22px] shrink-0 mt-0.5">
+                <span className="material-symbols-outlined !text-white bg-transparent text-[22px] shrink-0 mt-0.5">
                   lightbulb
                 </span>
                 <div className="flex flex-col gap-1 text-on-surface font-body-sm text-body-sm">
@@ -283,3 +283,5 @@ export default function MarkdownRenderer({ content }: { content: string }) {
     </div>
   );
 }
+
+export default memo(MarkdownRenderer);

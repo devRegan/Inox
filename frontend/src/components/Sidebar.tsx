@@ -13,8 +13,6 @@ interface SidebarProps {
   onUpdateChatTitle: (chatId: string, newTitle: string) => void;
   onTogglePin: (chatId: string, currentPinned: boolean) => void;
   onOpenSettings: () => void;
-  memoriesCount: number;
-  supabaseReady: boolean;
   isOpenMobile: boolean;
   isOpenDesktop: boolean;
   onCloseMobile: () => void;
@@ -29,8 +27,6 @@ export default function Sidebar({
   onUpdateChatTitle,
   onTogglePin,
   onOpenSettings,
-  memoriesCount,
-  supabaseReady,
   isOpenMobile,
   isOpenDesktop,
   onCloseMobile,
@@ -71,17 +67,14 @@ export default function Sidebar({
 
       {/* Persistent Left Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-white/5 select-none transition-transform duration-200 ${
+        className={`ionx-sidebar-ui fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-white/5 select-none transition-transform duration-200 ${
           isOpenMobile ? "translate-x-0" : isOpenDesktop ? "-translate-x-full lg:translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="flex flex-col flex-1 min-h-0">
           {/* Top Brand Header */}
           <div className="h-14 px-space-md flex items-center justify-between border-b border-white/[0.04]">
-            <div
-              className="flex items-center gap-2 cursor-pointer group"
-              onClick={onNewChat}
-            >
+            <div className="flex items-center gap-2">
               <Image
                 alt="Ionx Logo"
                 className="h-6 w-6 object-contain rounded-md"
@@ -89,7 +82,7 @@ export default function Sidebar({
                 width={24}
                 height={24}
               />
-              <span className="text-sm font-semibold tracking-tight text-on-surface group-hover:text-primary transition-colors">
+              <span className="text-sm font-semibold tracking-tight text-on-surface">
                 Ionx
               </span>
             </div>
@@ -98,7 +91,7 @@ export default function Sidebar({
               aria-label="Close sidebar"
               className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[17px]">close</span>
+              <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">close</span>
             </button>
           </div>
 
@@ -109,21 +102,18 @@ export default function Sidebar({
                 onNewChat();
                 if (isOpenMobile) onCloseMobile();
               }}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface transition-all shadow-sm border border-white/5 cursor-pointer group"
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface transition-all shadow-sm border border-white/5 cursor-pointer group"
             >
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[16px] group-hover:rotate-12 transition-transform">
-                  auto_awesome
+              <div className="flex items-center gap-1.5">
+                <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
+                  add
                 </span>
-                <span className="text-xs font-medium">New Chat</span>
+                <span className="text-[11px] font-medium">New Chat</span>
               </div>
-              <span className="font-label-mono text-[10px] text-on-surface-variant bg-surface-container-lowest px-1.5 py-0.5 rounded border border-white/5">
-                ⌘N
-              </span>
             </button>
 
             <div className="relative flex items-center">
-              <span className="material-symbols-outlined absolute left-2.5 text-outline text-[15px]">
+              <span className="material-symbols-outlined !text-white bg-transparent absolute left-2.5 text-[15px]">
                 search
               </span>
               <input
@@ -162,7 +152,7 @@ export default function Sidebar({
                         className="text-secondary hover:text-white p-0.5 cursor-pointer"
                         title="Save"
                       >
-                        <span className="material-symbols-outlined text-[14px]">
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
                           check
                         </span>
                       </button>
@@ -172,7 +162,7 @@ export default function Sidebar({
                         className="text-outline hover:text-white p-0.5 cursor-pointer"
                         title="Cancel"
                       >
-                        <span className="material-symbols-outlined text-[14px]">
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
                           close
                         </span>
                       </button>
@@ -211,7 +201,7 @@ export default function Sidebar({
                       title="Chat options"
                     >
                       <svg
-                        className="w-3.5 h-3.5 text-outline group-hover:text-on-surface transition-colors"
+                        className="w-3.5 h-3.5 !text-white bg-transparent transition-colors"
                         fill="currentColor"
                         viewBox="0 0 24 24"
                       >
@@ -238,7 +228,7 @@ export default function Sidebar({
                             }}
                             className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-[13px]">
+                            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
                               {chat.is_pinned ? "keep_off" : "keep"}
                             </span>
                             <span>{chat.is_pinned ? "Unpin" : "Pin"}</span>
@@ -247,7 +237,7 @@ export default function Sidebar({
                             onClick={(e) => startEditing(chat, e)}
                             className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-[13px]">
+                            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
                               edit
                             </span>
                             <span>Rename</span>
@@ -260,7 +250,7 @@ export default function Sidebar({
                             }}
                             className="w-full text-left px-3 py-1.5 hover:bg-error-container text-error flex items-center gap-2 cursor-pointer"
                           >
-                            <span className="material-symbols-outlined text-[13px]">
+                            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
                               delete
                             </span>
                             <span>Delete</span>
@@ -285,24 +275,16 @@ export default function Sidebar({
         <div className="p-space-md border-t border-white/[0.04] bg-surface-container-lowest">
           <div className="flex items-center justify-between gap-2">
             <div
-              className="flex items-center gap-2.5 min-w-0 cursor-pointer group flex-1"
-              onClick={onOpenSettings}
-              title="Open Workspace Settings & Memory Brain"
+              className="flex items-center gap-2.5 min-w-0 flex-1"
             >
               {/* Single Monogram Avatar for Regan Dev */}
-              <div className="w-8 h-8 rounded-md bg-surface-container-high border border-white/10 flex items-center justify-center text-primary font-bold text-xs shrink-0 shadow-sm group-hover:border-primary/40 transition-colors">
+              <div className="w-8 h-8 rounded-md bg-surface-container-high border border-white/10 flex items-center justify-center text-primary font-bold text-xs shrink-0 shadow-sm">
                 R
               </div>
 
               <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                <span className="text-xs font-semibold text-on-surface truncate">
                   Regan Dev
-                </span>
-                <span className="text-[11px] text-outline font-label-mono truncate">
-                  reganddev@gmail.com
-                </span>
-                <span className="text-[10px] text-outline truncate">
-                  {memoriesCount} memories · {supabaseReady ? "Cloud synced" : "Local storage"}
                 </span>
               </div>
             </div>
@@ -313,7 +295,7 @@ export default function Sidebar({
               className="flex items-center justify-center w-7 h-7 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer shrink-0"
               title="Workspace settings"
             >
-              <span className="material-symbols-outlined text-[16px]">
+              <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
                 settings
               </span>
             </button>

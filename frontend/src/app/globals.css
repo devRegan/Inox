@@ -76,6 +76,46 @@
   --radius-3xl: 14px;
 }
 
+.ionx-app-scale {
+  --spacing: 0.2625rem;
+  --app-ui-scale: 1.05;
+  --app-text-scale: 1.05;
+  --text-xs: 0.7875rem;
+  --text-xs--line-height: 1.05rem;
+  --text-sm: 0.91875rem;
+  --text-sm--line-height: 1.3125rem;
+  --text-base: 1.05rem;
+  --text-base--line-height: 1.575rem;
+  --text-lg: 1.18125rem;
+  --text-lg--line-height: 1.8375rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.8375rem;
+  --text-2xl: 1.575rem;
+  --text-2xl--line-height: 2.1rem;
+  --container-3xl: 50.4rem;
+  --container-4xl: 58.8rem;
+}
+
+.settings-modal-ui {
+  --spacing: 0.25rem;
+  --app-ui-scale: 1;
+  --app-text-scale: 1;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --container-3xl: 48rem;
+  --container-4xl: 56rem;
+}
+
 /* Custom Base Styles */
 html, body {
   margin: 0;
@@ -116,7 +156,6 @@ html, body {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;
   font-style: normal;
-  font-size: inherit;
   line-height: 1;
   letter-spacing: normal;
   text-transform: none;
@@ -129,6 +168,33 @@ html, body {
   direction: ltr;
   -webkit-font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
+}
+
+button,
+a {
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    translate 150ms ease;
+}
+
+button:not(:disabled):hover,
+a:hover {
+  translate: 0 -1px;
+}
+
+button:not(:disabled):active,
+a:active {
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a {
+    transition-duration: 0.01ms;
+  }
 }
 
 /* Sleek modern corner radius: more square type but not completely (6px - 10px) */
@@ -155,42 +221,73 @@ html, body {
 }
 
 /* Spacing helper classes */
-.p-space-xs { padding: 0.25rem; }
-.px-space-xs { padding-left: 0.25rem; padding-right: 0.25rem; }
-.py-space-xs { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.pt-space-xs { padding-top: 0.25rem; }
-.pb-space-xs { padding-bottom: 0.25rem; }
-.gap-space-xs { gap: 0.25rem; }
+.p-space-xs { padding: calc(0.25rem * var(--app-ui-scale, 1)); }
+.px-space-xs { padding-left: calc(0.25rem * var(--app-ui-scale, 1)); padding-right: calc(0.25rem * var(--app-ui-scale, 1)); }
+.py-space-xs { padding-top: calc(0.25rem * var(--app-ui-scale, 1)); padding-bottom: calc(0.25rem * var(--app-ui-scale, 1)); }
+.pt-space-xs { padding-top: calc(0.25rem * var(--app-ui-scale, 1)); }
+.pb-space-xs { padding-bottom: calc(0.25rem * var(--app-ui-scale, 1)); }
+.gap-space-xs { gap: calc(0.25rem * var(--app-ui-scale, 1)); }
 
-.p-space-sm { padding: 0.5rem; }
-.px-space-sm { padding-left: 0.5rem; padding-right: 0.5rem; }
-.py-space-sm { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-.pt-space-sm { padding-top: 0.5rem; }
-.pb-space-sm { padding-bottom: 0.5rem; }
-.mt-space-sm { margin-top: 0.5rem; }
-.mb-space-sm { margin-bottom: 0.5rem; }
-.gap-space-sm { gap: 0.5rem; }
+.p-space-sm { padding: calc(0.5rem * var(--app-ui-scale, 1)); }
+.px-space-sm { padding-left: calc(0.5rem * var(--app-ui-scale, 1)); padding-right: calc(0.5rem * var(--app-ui-scale, 1)); }
+.py-space-sm { padding-top: calc(0.5rem * var(--app-ui-scale, 1)); padding-bottom: calc(0.5rem * var(--app-ui-scale, 1)); }
+.pt-space-sm { padding-top: calc(0.5rem * var(--app-ui-scale, 1)); }
+.pb-space-sm { padding-bottom: calc(0.5rem * var(--app-ui-scale, 1)); }
+.mt-space-sm { margin-top: calc(0.5rem * var(--app-ui-scale, 1)); }
+.mb-space-sm { margin-bottom: calc(0.5rem * var(--app-ui-scale, 1)); }
+.gap-space-sm { gap: calc(0.5rem * var(--app-ui-scale, 1)); }
 
-.p-space-md { padding: 1rem; }
-.px-space-md { padding-left: 1rem; padding-right: 1rem; }
-.py-space-md { padding-top: 1rem; padding-bottom: 1rem; }
-.pt-space-md { padding-top: 1rem; }
-.pb-space-md { padding-bottom: 1rem; }
-.gap-space-md { gap: 1rem; }
+.p-space-md { padding: calc(1rem * var(--app-ui-scale, 1)); }
+.px-space-md { padding-left: calc(1rem * var(--app-ui-scale, 1)); padding-right: calc(1rem * var(--app-ui-scale, 1)); }
+.py-space-md { padding-top: calc(1rem * var(--app-ui-scale, 1)); padding-bottom: calc(1rem * var(--app-ui-scale, 1)); }
+.pt-space-md { padding-top: calc(1rem * var(--app-ui-scale, 1)); }
+.pb-space-md { padding-bottom: calc(1rem * var(--app-ui-scale, 1)); }
+.gap-space-md { gap: calc(1rem * var(--app-ui-scale, 1)); }
 
-.p-space-lg { padding: 1.5rem; }
-.px-space-lg { padding-left: 1.5rem; padding-right: 1.5rem; }
-.py-space-lg { padding-top: 1.5rem; padding-bottom: 1.5rem; }
-.pt-space-lg { padding-top: 1.5rem; }
-.pb-space-lg { padding-bottom: 1.5rem; }
-.gap-space-lg { gap: 1.5rem; }
+.p-space-lg { padding: calc(1.5rem * var(--app-ui-scale, 1)); }
+.px-space-lg { padding-left: calc(1.5rem * var(--app-ui-scale, 1)); padding-right: calc(1.5rem * var(--app-ui-scale, 1)); }
+.py-space-lg { padding-top: calc(1.5rem * var(--app-ui-scale, 1)); padding-bottom: calc(1.5rem * var(--app-ui-scale, 1)); }
+.pt-space-lg { padding-top: calc(1.5rem * var(--app-ui-scale, 1)); }
+.pb-space-lg { padding-bottom: calc(1.5rem * var(--app-ui-scale, 1)); }
+.gap-space-lg { gap: calc(1.5rem * var(--app-ui-scale, 1)); }
 
-.p-space-xl { padding: 2.5rem; }
-.px-space-xl { padding-left: 2.5rem; padding-right: 2.5rem; }
-.py-space-xl { padding-top: 2.5rem; padding-bottom: 2.5rem; }
-.pt-space-xl { padding-top: 2.5rem; }
-.pb-space-xl { padding-bottom: 2.5rem; }
-.gap-space-xl { gap: 2.5rem; }
+.p-space-xl { padding: calc(2.5rem * var(--app-ui-scale, 1)); }
+.px-space-xl { padding-left: calc(2.5rem * var(--app-ui-scale, 1)); padding-right: calc(2.5rem * var(--app-ui-scale, 1)); }
+.py-space-xl { padding-top: calc(2.5rem * var(--app-ui-scale, 1)); padding-bottom: calc(2.5rem * var(--app-ui-scale, 1)); }
+.pt-space-xl { padding-top: calc(2.5rem * var(--app-ui-scale, 1)); }
+.pb-space-xl { padding-bottom: calc(2.5rem * var(--app-ui-scale, 1)); }
+.gap-space-xl { gap: calc(2.5rem * var(--app-ui-scale, 1)); }
+
+.ionx-app-scale .text-headline-xl { font-size: calc(26px * var(--app-text-scale)); line-height: calc(34px * var(--app-text-scale)); }
+.ionx-app-scale .text-headline-lg { font-size: calc(22px * var(--app-text-scale)); line-height: calc(30px * var(--app-text-scale)); }
+.ionx-app-scale .text-headline-md { font-size: calc(16px * var(--app-text-scale)); line-height: calc(24px * var(--app-text-scale)); }
+.ionx-app-scale .text-body-lg { font-size: calc(14.5px * var(--app-text-scale)); line-height: calc(24px * var(--app-text-scale)); }
+.ionx-app-scale .text-body-md { font-size: calc(13.5px * var(--app-text-scale)); line-height: calc(21px * var(--app-text-scale)); }
+.ionx-app-scale .text-body-sm { font-size: calc(12.5px * var(--app-text-scale)); line-height: calc(18px * var(--app-text-scale)); }
+.ionx-app-scale .text-label-md { font-size: calc(13px * var(--app-text-scale)); line-height: calc(18px * var(--app-text-scale)); }
+.ionx-app-scale .text-label-sm { font-size: calc(12px * var(--app-text-scale)); line-height: calc(16px * var(--app-text-scale)); }
+.ionx-app-scale .text-label-mono { font-size: calc(11px * var(--app-text-scale)); line-height: calc(14px * var(--app-text-scale)); }
+.ionx-app-scale .text-code-block { font-size: calc(12.5px * var(--app-text-scale)); line-height: calc(21px * var(--app-text-scale)); }
+.ionx-app-scale .text-code-inline { font-size: calc(12px * var(--app-text-scale)); line-height: calc(16px * var(--app-text-scale)); }
+
+.ionx-app-scale [class~="text-[9px]"] { font-size: calc(9px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[10px]"] { font-size: calc(10px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[11px]"] { font-size: calc(11px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[12px]"] { font-size: calc(12px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[13px]"] { font-size: calc(13px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[14px]"] { font-size: calc(14px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[15px]"] { font-size: calc(15px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[16px]"] { font-size: calc(16px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[17px]"] { font-size: calc(17px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[18px]"] { font-size: calc(18px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[20px]"] { font-size: calc(20px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[22px]"] { font-size: calc(22px * var(--app-text-scale)) !important; }
+.ionx-app-scale [class~="text-[26px]"] { font-size: calc(26px * var(--app-text-scale)) !important; }
+
+.ionx-app-scale .material-symbols-outlined,
+.ionx-app-scale svg {
+  scale: var(--app-ui-scale);
+}
 
 /* Font Family Classes ONLY */
 .font-geist,
