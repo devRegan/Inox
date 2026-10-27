@@ -488,6 +488,7 @@ export default function Home() {
         isOpenMobile={mobileSidebarOpen}
         isOpenDesktop={desktopSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
+        onToggleDesktop={() => setDesktopSidebarOpen((open) => !open)}
       />
 
       {/* Main Chat Workspace from Design.html */}
@@ -503,8 +504,10 @@ export default function Home() {
         models={models}
         selectedModel={selectedModel}
         onSelectModel={handleSelectModel}
-        onToggleWebSearch={() => setEnableWebSearch(!enableWebSearch)}
-        onToggleMemory={() => setEnableMemory(!enableMemory)}
+        webSearchEnabled={enableWebSearch}
+        memoryEnabled={enableMemory}
+        onToggleWebSearch={() => setEnableWebSearch((enabled) => !enabled)}
+        onToggleMemory={() => setEnableMemory((enabled) => !enabled)}
         onSendMessage={handleSendMessage}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
         isCreatingChat={isCreatingChat}

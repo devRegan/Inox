@@ -16,6 +16,7 @@ interface SidebarProps {
   isOpenMobile: boolean;
   isOpenDesktop: boolean;
   onCloseMobile: () => void;
+  onToggleDesktop: () => void;
 }
 
 export default function Sidebar({
@@ -30,6 +31,7 @@ export default function Sidebar({
   isOpenMobile,
   isOpenDesktop,
   onCloseMobile,
+  onToggleDesktop,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeMenuChatId, setActiveMenuChatId] = useState<string | null>(null);
@@ -86,13 +88,23 @@ export default function Sidebar({
                 Ionx
               </span>
             </div>
-            <button
-              onClick={onCloseMobile}
-              aria-label="Close sidebar"
-              className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
-            >
-              <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">close</span>
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={onToggleDesktop}
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+                className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">dock_to_left</span>
+              </button>
+              <button
+                onClick={onCloseMobile}
+                aria-label="Close sidebar"
+                className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">close</span>
+              </button>
+            </div>
           </div>
 
           {/* New Chat & Search Input Cluster */}

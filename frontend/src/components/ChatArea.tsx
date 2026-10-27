@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { Plus, X } from "lucide-react";
 import { Message, ModelInfo, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
 
@@ -17,6 +18,8 @@ interface ChatAreaProps {
   models: ModelInfo[];
   selectedModel: string;
   onSelectModel: (modelId: string) => void;
+  webSearchEnabled: boolean;
+  memoryEnabled: boolean;
   onToggleWebSearch: () => void;
   onToggleMemory: () => void;
   onSendMessage: (text: string, retryMessageId?: string) => void;
@@ -42,6 +45,8 @@ export default function ChatArea({
   models,
   selectedModel,
   onSelectModel,
+  webSearchEnabled,
+  memoryEnabled,
   onToggleWebSearch,
   onToggleMemory,
   onSendMessage,
@@ -55,6 +60,7 @@ export default function ChatArea({
   onStopStreaming,
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState("");
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [feedbackState, setFeedbackState] = useState<Partial<Record<string, "up" | "down">>>({});
@@ -131,19 +137,21 @@ export default function ChatArea({
       className={`ionx-workspace-container min-h-screen flex flex-col w-full pl-0 transition-[padding] duration-200 ${isSidebarOpen ? "lg:pl-64" : "lg:pl-0"}`}
     >
       {/* Top Header - Clean & Minimal, all clutter removed */}
-      <header className={`fixed top-0 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-xl z-40 border-b border-white/[0.04] transition-[left] duration-200 ${isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"}`}>
+      <header className={`fixed top-0 right-0 h-14 bg-surface-container-lowest z-40 transition-[left] duration-200 ${isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"}`}>
         <div className="h-14 w-full px-space-md flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
-            <button
-              onClick={onToggleDesktopSidebar}
-              aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-              className="hidden lg:flex p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
-              title={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            >
-              <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">
-                {isSidebarOpen ? "dock_to_left" : "dock_to_right"}
-              </span>
-            </button>
+            {!isSidebarOpen && (
+              <button
+                onClick={onToggleDesktopSidebar}
+                aria-label="Expand sidebar"
+                className="hidden lg:flex p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                title="Expand sidebar"
+              >
+                <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">
+                  dock_to_right
+                </span>
+              </button>
+            )}
             {/* Mobile hamburger menu */}
             <button
               onClick={onOpenMobileSidebar}
@@ -159,25 +167,6 @@ export default function ChatArea({
             )}
           </div>
 
-          {/* Right Header Cluster - Minimal Share action */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                if (navigator.share) {
-                  navigator.share({
-                    title: "Ionx AI Session",
-                    url: window.location.href,
-                  });
-                } else {
-                  navigator.clipboard.writeText(window.location.href);
-                }
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-medium border border-white/5 transition-all cursor-pointer"
-            >
-              <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">ios_share</span>
-              <span className="hidden sm:inline">Share</span>
-            </button>
-          </div>
         </div>
       </header>
 
@@ -187,7 +176,7 @@ export default function ChatArea({
         <div
           ref={conversationRiverRef}
           onScroll={handleConversationScroll}
-          className="w-full max-w-4xl mx-auto px-space-md pt-5 flex flex-col gap-5 conversation-river"
+          className="w-full max-w-4xl mx-auto px-space-md pt-0 flex flex-col gap-5 conversation-river"
         >
           {chatCreationError && (
             <div role="alert" className="rounded-lg border border-error/30 bg-error-container/20 px-4 py-3 text-sm text-error">
@@ -440,13 +429,159 @@ export default function ChatArea({
         {/* Floating Fixed Console Dock Container */}
         <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-md pointer-events-none flex flex-col items-center dock-container transition-[left] duration-200 ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
           <div className="w-full max-w-3xl pointer-events-auto flex flex-col gap-1">
-            {/* Main Input Box - Square-rounded (8px) matching other content boxes */}
+            {/* Compact prompt box - keeps the app's square-rounded style */}
             <form
               onSubmit={handleSubmit}
-              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2.5 flex flex-col gap-2 relative transition-all focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
+              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-all focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
               style={{ borderRadius: "8px" }}
             >
-              {/* Textarea Input Field */}
+              {toolsMenuOpen && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close composer tools"
+                    className="fixed inset-0 z-40 cursor-default"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setModelDropdownOpen(false);
+                    }}
+                  />
+                  <div className="absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
+                    <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-outline">
+                      Composer tools
+                    </div>
+                    <div className="p-1">
+                      <button
+                        type="button"
+                        aria-pressed={webSearchEnabled}
+                        onClick={onToggleWebSearch}
+                        className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
+                          webSearchEnabled
+                            ? "bg-primary/10 text-primary"
+                            : "text-on-surface hover:bg-surface-bright"
+                        }`}
+                      >
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">
+                          travel_explore
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium">Web search</span>
+                          <span className="block text-[10px] text-outline">Find real-time information</span>
+                        </span>
+                        <span
+                          className={`h-4 w-7 rounded-full p-0.5 transition-colors ${
+                            webSearchEnabled ? "bg-primary" : "bg-surface-bright"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <span
+                            className={`block h-3 w-3 rounded-full bg-white transition-transform ${
+                              webSearchEnabled ? "translate-x-3" : ""
+                            }`}
+                          />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={memoryEnabled}
+                        onClick={onToggleMemory}
+                        className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
+                          memoryEnabled
+                            ? "bg-primary/10 text-primary"
+                            : "text-on-surface hover:bg-surface-bright"
+                        }`}
+                      >
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">
+                          psychology
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium">Memory</span>
+                          <span className="block text-[10px] text-outline">Use saved context across chats</span>
+                        </span>
+                        <span
+                          className={`h-4 w-7 rounded-full p-0.5 transition-colors ${
+                            memoryEnabled ? "bg-primary" : "bg-surface-bright"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <span
+                            className={`block h-3 w-3 rounded-full bg-white transition-transform ${
+                              memoryEnabled ? "translate-x-3" : ""
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    </div>
+                    <div className="border-t border-white/5 p-1">
+                      <button
+                        type="button"
+                        aria-expanded={modelDropdownOpen}
+                        onClick={() => setModelDropdownOpen((open) => !open)}
+                        className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-on-surface hover:bg-surface-bright"
+                      >
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">
+                          tune
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium">Model</span>
+                          <span className="block truncate text-[10px] text-outline">{activeModelObj.name}</span>
+                        </span>
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
+                          {modelDropdownOpen ? "expand_less" : "expand_more"}
+                        </span>
+                      </button>
+                      {modelDropdownOpen && (
+                        <div className="mt-1 max-h-52 space-y-0.5 overflow-y-auto border-t border-white/5 pt-1">
+                          {models.map((model) => (
+                            <button
+                              key={model.id}
+                              type="button"
+                              onClick={() => onSelectModel(model.id)}
+                              className={`flex w-full items-start justify-between gap-2 rounded-md px-3 py-2 text-left transition-colors ${
+                                selectedModel === model.id
+                                  ? "bg-primary/15 text-primary"
+                                  : "text-on-surface hover:bg-surface-bright"
+                              }`}
+                            >
+                              <span className="min-w-0">
+                                <span className="flex items-center gap-2">
+                                  <span className="truncate text-xs font-semibold">{model.name}</span>
+                                  <span className="shrink-0 rounded border border-primary/30 bg-primary/20 px-1.5 text-[9px] font-bold text-primary">
+                                    {model.badge}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 block truncate text-[10px] text-outline">
+                                  {model.description}
+                                </span>
+                              </span>
+                              {selectedModel === model.id && (
+                                <span className="material-symbols-outlined !text-white bg-transparent mt-0.5 shrink-0 text-[15px]">
+                                  check
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <button
+                type="button"
+                aria-label={toolsMenuOpen ? "Close composer tools" : "Open composer tools"}
+                aria-expanded={toolsMenuOpen}
+                onClick={() => {
+                  setToolsMenuOpen((open) => !open);
+                  setModelDropdownOpen(false);
+                }}
+                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/10 bg-surface-container-high text-on-surface-variant transition-colors hover:bg-surface-bright hover:text-on-surface"
+                title="Search, memory, and model options"
+              >
+                {toolsMenuOpen ? <X className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
+              </button>
+
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -454,157 +589,34 @@ export default function ChatArea({
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask anything or synthesize code..."
-                className="w-full bg-transparent resize-none text-on-surface placeholder:text-outline text-sm px-1.5 pr-10 pt-1 focus:outline-none max-h-36 overflow-y-auto"
+                className="min-h-[30px] w-full resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm text-on-surface placeholder:text-outline focus:outline-none max-h-36"
               />
 
-              {/* Dock Bottom Controls Cluster */}
-              <div className="flex items-center justify-between pt-0.5">
-                {/* Left Utilities Group: Model Selector Inside Here! */}
-                <div className="flex items-center gap-1 flex-wrap">
-                  {/* Model Selector Dropdown inside Prompt Box */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-on-surface border border-white/10 shadow-sm transition-all cursor-pointer"
-                      title="Select AI Model"
-                    >
-                      <span className="font-medium text-xs tracking-tight">
-                        {activeModelObj.name}
-                      </span>
-                      <span
-                        className="material-symbols-outlined !text-white bg-transparent"
-                        style={{ fontSize: "11px" }}
-                      >
-                        {modelDropdownOpen ? "expand_more" : "expand_less"}
-                      </span>
-                    </button>
-
-                    {/* Upward-popping Model Selection Menu */}
-                    {modelDropdownOpen && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-40"
-                          onClick={() => setModelDropdownOpen(false)}
-                        />
-                        <div className="absolute bottom-full mb-2 left-0 w-80 rounded-lg bg-surface-container-high/95 backdrop-blur-xl border border-white/10 shadow-2xl py-2 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
-                          <div className="px-3 py-1 text-[10px] font-semibold text-outline uppercase tracking-wider border-b border-white/5 font-label-mono flex items-center justify-between">
-                            <span>Select Reasoning Model</span>
-                            <span className="text-[9px] text-secondary">Groq Fast LPUs</span>
-                          </div>
-                          <div className="p-1 space-y-0.5">
-                            {models.map((model) => (
-                              <button
-                                key={model.id}
-                                type="button"
-                                onClick={() => {
-                                  onSelectModel(model.id);
-                                  setModelDropdownOpen(false);
-                                }}
-                                className={`w-full text-left px-3 py-2 rounded-md flex items-start justify-between gap-2 transition-colors cursor-pointer ${
-                                  selectedModel === model.id
-                                    ? "bg-primary/15 text-primary"
-                                    : "text-on-surface hover:bg-surface-bright"
-                                }`}
-                              >
-                                <div className="space-y-0.5">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-xs font-semibold">
-                                      {model.name}
-                                    </span>
-                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-primary/20 text-primary border border-primary/30 font-label-mono">
-                                      {model.badge}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] text-outline line-clamp-1">
-                                    {model.description}
-                                  </p>
-                                </div>
-                                {selectedModel === model.id && (
-                                  <span className="material-symbols-outlined !text-white bg-transparent text-[15px] shrink-0 mt-0.5">
-                                    check
-                                  </span>
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Web Search Active Toggle */}
-                  <button
-                    type="button"
-                    onClick={onToggleWebSearch}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-on-surface border border-white/10 shadow-sm transition-all cursor-pointer"
-                    title="Toggle Tavily Real-Time Web Search"
-                  >
-                    <span
-                      className="material-symbols-outlined !text-white bg-transparent"
-                      style={{ fontSize: "12px" }}
-                    >
-                      travel_explore
-                    </span>
-                    <span className="hidden sm:inline font-medium">Search</span>
-                  </button>
-
-                  {/* Deep Memory Toggle */}
-                  <button
-                    type="button"
-                    onClick={onToggleMemory}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-surface-container-high hover:bg-surface-bright text-xs font-medium text-on-surface border border-white/10 shadow-sm transition-all cursor-pointer"
-                    title="Toggle Supabase Continuous Memory"
-                  >
-                    <span
-                      className="material-symbols-outlined !text-white bg-transparent"
-                      style={{ fontSize: "12px" }}
-                    >
-                      psychology
-                    </span>
-                    <span className="hidden sm:inline font-medium">Memory</span>
-                  </button>
-
-                </div>
-
-                {/* Right Action Group */}
-                <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                  {isStreaming ? (
-                    <button
-                      type="button"
-                      onClick={onStopStreaming}
-                      className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95 cursor-pointer"
-                      title="Stop generation"
-                    >
-                      <span
-                        className="material-symbols-outlined !text-white bg-transparent"
-                        style={{ fontSize: "14px", fontWeight: 700 }}
-                      >
-                        stop
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="submit"
-                      disabled={!inputText.trim() || isCreatingChat}
-                      className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                      title="Send message"
-                    >
-                      <span
-                        className="material-symbols-outlined !text-white bg-transparent"
-                        style={{ fontSize: "14px", fontWeight: 700 }}
-                      >
-                        arrow_upward
-                      </span>
-                    </button>
-                  )}
-                </div>
-              </div>
+              {isStreaming ? (
+                <button
+                  type="button"
+                  onClick={onStopStreaming}
+                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95"
+                  title="Stop generation"
+                >
+                  <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">
+                    stop
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!inputText.trim() || isCreatingChat}
+                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+                  title="Send message"
+                >
+                  <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">
+                    arrow_upward
+                  </span>
+                </button>
+              )}
             </form>
 
-            <div className="px-3 text-right text-outline/60 text-[9px]">
-              Ionx may make mistakes. Verify critical facts.
-            </div>
           </div>
         </div>
       </main>
