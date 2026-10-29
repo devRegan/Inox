@@ -106,3 +106,4 @@ Ionx gets smarter the more you use it:
 
 - Toggle **Web Search** on/off in the header.
 - When enabled (or when your question mentions real-time topics or dates), Ionx searches the web via Tavily, returns live citations, and incorporates the latest facts directly into its response.
+- When a prompt asks to see images (for example, “show me an image of the latest Apple device”), Ionx automatically requests image results from Tavily and displays available images inline with the answer. No extra image-search control is needed.

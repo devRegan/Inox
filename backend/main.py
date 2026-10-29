@@ -21,6 +21,8 @@ from memory import auto_extract_and_learn, retrieve_relevant_memory_context
 from search import (
     execute_tavily_search,
     format_search_context,
+    requested_image_count,
+    should_trigger_image_search,
     should_trigger_search,
 )
 
@@ -330,21 +332,35 @@ async def stream_chat(payload: ChatStreamRequest):
         # Search is automatic for detected current-information queries, or explicit via toggle.
         sources_list: List[Dict[str, Any]] = []
         search_context_str = ""
+        image_search_requested = should_trigger_image_search(payload.message)
+        image_result_limit = requested_image_count(payload.message)
         should_search = should_trigger_search(
             payload.message, manual_toggle=bool(payload.enable_web_search)
         )
 
         if should_search:
             yield f"data: {json.dumps({'type': 'status', 'stage': 'search', 'detail': f'Searching live web via Tavily...'})}\n\n"
-            search_data = await execute_tavily_search(payload.message, max_results=5)
+            search_data = await execute_tavily_search(
+                payload.message,
+                max_results=5,
+                include_images=image_search_requested,
+            )
             sources_list = search_data.get("results", [])
+            image_sources = (search_data.get("images") or [])[:image_result_limit]
+            search_data["images"] = image_sources
+            sources_list.extend(image_sources)
             search_context_str = format_search_context(search_data)
             if search_data.get("error"):
                 yield f"data: {json.dumps({'type': 'warning', 'message': search_data['error']})}\n\n"
 
             if sources_list:
                 yield f"data: {json.dumps({'type': 'sources', 'sources': sources_list})}\n\n"
-                yield f"data: {json.dumps({'type': 'status', 'stage': 'search_completed', 'detail': f'Found {len(sources_list)} live citations'})}\n\n"
+                result_detail = (
+                    f"Found {len(image_sources)} images and {len(sources_list) - len(image_sources)} live citations"
+                    if image_search_requested
+                    else f"Found {len(sources_list)} live citations"
+                )
+                yield f"data: {json.dumps({'type': 'status', 'stage': 'search_completed', 'detail': result_detail})}\n\n"
 
         # Build conversation history for Groq
         history_msgs = await db.get_messages(chat_id, limit=20)

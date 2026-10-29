@@ -3,6 +3,7 @@ export interface SourceCitation {
   url: string;
   snippet: string;
   score?: number;
+  kind?: "image";
 }
 
 export interface Message {

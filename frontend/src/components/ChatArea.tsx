@@ -63,7 +63,6 @@ export default function ChatArea({
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
-  const [feedbackState, setFeedbackState] = useState<Partial<Record<string, "up" | "down">>>({});
   const conversationRiverRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -268,14 +267,51 @@ export default function ChatArea({
                   </div>
 
                   {/* Web Search Sources - Square-rounded (rounded-lg) */}
-                  {msg.sources && msg.sources.length > 0 && (
+                  {msg.sources?.some((source) => source.kind === "image" && source.url.startsWith("https://")) && (
+                    <div className="w-full space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">image</span>
+                        <span>IMAGES FROM THE WEB</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {msg.sources
+                          .filter((source) => source.kind === "image" && source.url.startsWith("https://"))
+                          .map((source, idx) => (
+                            <a
+                              key={`${source.url}-${idx}`}
+                              href={source.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="group overflow-hidden rounded-lg border border-white/10 bg-surface-container"
+                              title={source.snippet || source.title}
+                            >
+                              <div className="relative aspect-[4/3]">
+                                <Image
+                                  src={source.url}
+                                  alt={source.snippet || source.title || "Web image result"}
+                                  fill
+                                  unoptimized
+                                  sizes="(max-width: 640px) 50vw, 33vw"
+                                  className="object-cover transition-transform group-hover:scale-105"
+                                />
+                              </div>
+                              <span className="block truncate px-2 py-1.5 text-[10px] text-on-surface-variant">
+                                {source.title || "View image"}
+                              </span>
+                            </a>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {msg.sources?.some((source) => source.kind !== "image") && (
                     <div className="w-full bg-surface-container-low/50 border border-white/5 rounded-lg p-2.5 space-y-1.5">
                       <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
                         <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">travel_explore</span>
-                        <span>LIVE WEB CITATIONS ({msg.sources.length})</span>
+                        <span>LIVE WEB CITATIONS ({msg.sources.filter((source) => source.kind !== "image").length})</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {msg.sources.map((s, idx) => (
+                        {msg.sources.filter((source) => source.kind !== "image").map((s, idx) => (
                           <a
                             key={idx}
                             href={s.url}
@@ -322,34 +358,6 @@ export default function ChatArea({
                     >
                       <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">refresh</span>
                       <span>Retry</span>
-                    </button>
-                    <button
-                      onClick={() =>
-                        setFeedbackState((prev) => ({
-                          ...prev,
-                          [msg.id]: prev[msg.id] === "up" ? undefined : "up",
-                        }))
-                      }
-                      className={`p-1 rounded-md hover:bg-surface-container transition-colors cursor-pointer ${
-                        feedbackState[msg.id] === "up" ? "text-secondary" : "hover:text-secondary"
-                      }`}
-                      title="Helpful"
-                    >
-                      <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">thumb_up</span>
-                    </button>
-                    <button
-                      onClick={() =>
-                        setFeedbackState((prev) => ({
-                          ...prev,
-                          [msg.id]: prev[msg.id] === "down" ? undefined : "down",
-                        }))
-                      }
-                      className={`p-1 rounded-md hover:bg-surface-container transition-colors cursor-pointer ${
-                        feedbackState[msg.id] === "down" ? "text-error" : "hover:text-error"
-                      }`}
-                      title="Not helpful"
-                    >
-                      <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">thumb_down</span>
                     </button>
                   </div>
                 </div>

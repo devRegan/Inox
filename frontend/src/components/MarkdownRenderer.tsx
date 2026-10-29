@@ -119,14 +119,6 @@ function CodeBlock({ language, value }: CodeBlockProps) {
             </span>
             <span>{copied ? "Copied!" : "Copy"}</span>
           </button>
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-secondary text-label-sm font-label-sm transition-all cursor-pointer"
-            title="Run snippet"
-          >
-            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">play_arrow</span>
-            <span>Run</span>
-          </button>
         </div>
       </div>
 
