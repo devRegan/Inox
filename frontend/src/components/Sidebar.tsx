@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { Pin } from "lucide-react";
 import { Chat } from "@/types";
 
 interface SidebarProps {
@@ -208,17 +209,40 @@ export default function Sidebar({
                         );
                       }}
                       className={`${
-                        isActive ? "opacity-80" : "opacity-0"
-                      } group-hover:opacity-100 hover:bg-white/10 p-1 rounded transition-all shrink-0 flex items-center justify-center cursor-pointer`}
+                        chat.is_pinned
+                          ? "opacity-100"
+                          : isActive
+                            ? "opacity-80"
+                            : "opacity-0"
+                      } group/pin-control group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white/10 p-1 rounded transition-all shrink-0 flex items-center justify-center cursor-pointer`}
                       title="Chat options"
+                      aria-label="Chat options"
                     >
-                      <svg
-                        className="w-3.5 h-3.5 !text-white bg-transparent transition-colors"
-                        fill="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path>
-                      </svg>
+                      {chat.is_pinned && activeMenuChatId !== chat.id ? (
+                        <>
+                          <Pin
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 text-on-surface-variant group-hover/pin-control:hidden group-focus-visible/pin-control:hidden"
+                          />
+                          <svg
+                            aria-hidden="true"
+                            className="hidden w-3.5 h-3.5 !text-white bg-transparent group-hover/pin-control:block group-focus-visible/pin-control:block"
+                            fill="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path>
+                          </svg>
+                        </>
+                      ) : (
+                        <svg
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 !text-white bg-transparent transition-colors"
+                          fill="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"></path>
+                        </svg>
+                      )}
                     </button>
 
                     {/* Dropdown Menu */}
