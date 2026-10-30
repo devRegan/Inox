@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Memory } from "@/types";
 import { addMemory, deleteMemory } from "@/lib/api";
-import { Brain, Database, Plus, Search, Trash2, X } from "lucide-react";
+import LocalIcon from "@/components/LocalIcon";
 
 interface MemoryModalProps {
   isOpen: boolean;
@@ -67,13 +67,13 @@ export default function MemoryModal({
   };
 
   return (
-    <div className="ionx-modal-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
-      <div className="ionx-modal-enter-panel relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-[#0f1422] border border-white/10 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+      <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-[#0f1422] border border-white/10 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#141a2c]">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
-              <Brain className="w-5 h-5" />
+              <LocalIcon icon="brain" className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-lg font-semibold text-white flex items-center gap-2">
@@ -88,7 +88,7 @@ export default function MemoryModal({
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <LocalIcon icon="x" className="w-5 h-5" />
           </button>
         </div>
 
@@ -120,7 +120,7 @@ export default function MemoryModal({
               disabled={isSubmitting || !newText.trim()}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Plus className="w-4 h-4" />
+              <LocalIcon icon="plus" className="w-4 h-4" />
               <span>Add</span>
             </button>
           </div>
@@ -128,7 +128,7 @@ export default function MemoryModal({
 
         {/* Search Filter */}
         <div className="px-6 py-2.5 bg-[#0e121e] border-b border-white/5 flex items-center gap-2 text-xs text-slate-400">
-          <Search className="w-4 h-4 text-slate-500" />
+          <LocalIcon icon="search" className="w-4 h-4 text-slate-500" />
           <input
             type="text"
             placeholder="Search learned memories..."
@@ -145,7 +145,10 @@ export default function MemoryModal({
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
           {filteredMemories.length === 0 ? (
             <div className="py-12 text-center text-slate-500 text-sm flex flex-col items-center justify-center gap-2">
-              <Database className="w-8 h-8 opacity-40 text-cyan-400" />
+              <LocalIcon
+                icon="database"
+                className="w-8 h-8 opacity-40 text-cyan-400"
+              />
               <p>No memories match your query.</p>
               <p className="text-xs text-slate-600">
                 Ionx automatically learns facts and project context as you chat!
@@ -176,10 +179,10 @@ export default function MemoryModal({
                 </div>
                 <button
                   onClick={() => handleDelete(mem.id)}
-                  className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
+                  className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                   title="Delete memory"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <LocalIcon icon="trash" className="w-4 h-4" />
                 </button>
               </div>
             ))
@@ -189,7 +192,7 @@ export default function MemoryModal({
         {/* Footer */}
         <div className="px-6 py-3 border-t border-white/10 bg-[#121624] text-[11px] text-slate-400 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
             Connected user: <strong className="text-slate-300">reganddev@gmail.com</strong>
           </span>
           <span className="text-slate-500">Auto-synced with Supabase PostgreSQL</span>

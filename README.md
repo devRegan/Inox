@@ -10,8 +10,8 @@
 - **AI Models (Groq)**: `openai/gpt-oss-120b` (Flagship 120B reasoning), `qwen/qwen3.8-27b` (High-efficiency 27B), and `openai/gpt-oss-20b`.
 - **Live Web Intelligence**: Tavily Search API with autonomous query extraction, source citation cards, and clickable markdown links.
 - **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions for `reganddev@gmail.com`.
-- **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
-- **Branding**: Atomic identity icon (`Assets/icons/Atom.png`).
+- **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, locally hosted Material Symbols, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
+- **Branding**: Atomic identity icon (`frontend/public/icons/Atom.png`).
 
 ---
 
@@ -22,8 +22,6 @@ Inox/
 ├── .env                  # Live API keys (Supabase, Groq, Tavily)
 ├── Supabase.sql          # Complete PostgreSQL schema (tables, RLS, indexes, procedures)
 ├── run.sh                # 1-click startup script for both Backend and Frontend
-├── Assets/
-│   └── icons/Atom.png    # Ionx atomic identity logo
 ├── backend/
 │   ├── config.py         # Configuration and model definitions
 │   ├── database.py       # Supabase REST client with local fallback storage
@@ -34,7 +32,9 @@ Inox/
 │   └── requirements.txt  # Python backend dependencies
 └── frontend/
     ├── public/
-    │   └── atom.png      # Public brand asset
+    │   └── icons/       # Brand asset, local UI icons, and Material Symbols font
+    ├── assets/
+    │   └── licenses/    # Third-party icon licenses
     └── src/
         ├── app/          # Next.js App Router (page.tsx, layout.tsx, globals.css)
         ├── components/   # Sidebar, ChatArea, MarkdownRenderer, MemoryModal, SupabaseModal

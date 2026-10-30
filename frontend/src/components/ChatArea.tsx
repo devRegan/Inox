@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Plus, X } from "lucide-react";
+import LocalIcon from "@/components/LocalIcon";
 import { Message, ModelInfo, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
 
@@ -133,10 +133,10 @@ export default function ChatArea({
 
   return (
     <div
-      className={`ionx-workspace-container min-h-screen flex flex-col w-full pl-0 transition-[padding] duration-200 ${isSidebarOpen ? "lg:pl-64" : "lg:pl-0"}`}
+      className={`ionx-workspace-container min-h-screen flex flex-col w-full pl-0 ${isSidebarOpen ? "lg:pl-64" : "lg:pl-0"}`}
     >
       {/* Top Header - Clean & Minimal, all clutter removed */}
-      <header className={`fixed top-0 right-0 h-14 bg-surface-container-lowest z-40 transition-[left] duration-200 ${isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"}`}>
+      <header className={`fixed top-0 right-0 h-14 bg-surface-container-lowest z-40 ${isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"}`}>
         <div className="h-14 w-full px-space-md flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0">
             {!isSidebarOpen && (
@@ -292,7 +292,7 @@ export default function ChatArea({
                                   fill
                                   unoptimized
                                   sizes="(max-width: 640px) 50vw, 33vw"
-                                  className="object-cover transition-transform group-hover:scale-105"
+                                  className="object-cover"
                                 />
                               </div>
                               <span className="block truncate px-2 py-1.5 text-[10px] text-on-surface-variant">
@@ -367,12 +367,12 @@ export default function ChatArea({
 
           {/* Active Streaming Card */}
           {isStreaming && (
-            <div className="flex flex-col items-start w-full gap-3 animate-in fade-in">
+            <div className="flex flex-col items-start w-full gap-3">
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2">
                   <Image
                     alt="Ionx Logo"
-                    className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain animate-pulse"
+                    className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
                     src="/ionx-logo.png"
                     width={20}
                     height={20}
@@ -381,7 +381,7 @@ export default function ChatArea({
                     Ionx
                   </span>
                 </div>
-                <span className="font-label-mono text-[10px] text-secondary tracking-wide bg-surface-container/60 border border-white/5 px-2 py-0.5 rounded-md animate-pulse">
+                <span className="font-label-mono text-[10px] text-secondary tracking-wide bg-surface-container/60 border border-white/5 px-2 py-0.5 rounded-md">
                   Streaming tokens...
                 </span>
               </div>
@@ -389,7 +389,7 @@ export default function ChatArea({
               {/* Streaming Status Card */}
               <div className="w-full bg-surface-container-low/70 border border-white/5 p-2 rounded-lg">
                 <div className="flex items-center gap-2 text-xs text-on-surface px-1">
-                  <span className="material-symbols-outlined !text-white bg-transparent text-[15px] animate-spin">
+                  <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">
                     psychology
                   </span>
                   <span className="font-medium">Live status</span>
@@ -420,11 +420,11 @@ export default function ChatArea({
                 {currentStreamContent ? (
                   <div className="whitespace-pre-wrap break-words">
                     {currentStreamContent}
-                    <span className="ml-0.5 inline-block h-4 w-px animate-pulse bg-primary align-middle" />
+                    <span className="ml-0.5 inline-block h-4 w-px bg-primary align-middle" />
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-xs text-outline py-2">
-                    <span className="w-2 h-2 rounded-full bg-primary animate-ping" />
+                    <span className="w-2 h-2 rounded-full bg-primary" />
                     <span>Ionx is synthesizing reasoning...</span>
                   </div>
                 )}
@@ -435,12 +435,12 @@ export default function ChatArea({
         </div>
 
         {/* Floating Fixed Console Dock Container */}
-        <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-md pointer-events-none flex flex-col items-center dock-container transition-[left] duration-200 ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
+        <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-md pointer-events-none flex flex-col items-center dock-container ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
           <div className="w-full max-w-3xl pointer-events-auto flex flex-col gap-1">
             {/* Compact prompt box - keeps the app's square-rounded style */}
             <form
               onSubmit={handleSubmit}
-              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-all focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
+              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
               style={{ borderRadius: "8px" }}
             >
               {toolsMenuOpen && (
@@ -454,7 +454,7 @@ export default function ChatArea({
                       setModelDropdownOpen(false);
                     }}
                   />
-                  <div className="ionx-popover absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
+                  <div className="absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
                     <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-outline">
                       Composer tools
                     </div>
@@ -483,7 +483,7 @@ export default function ChatArea({
                           aria-hidden="true"
                         >
                           <span
-                            className={`block h-3 w-3 rounded-full bg-white transition-transform ${
+                            className={`block h-3 w-3 rounded-full bg-white ${
                               webSearchEnabled ? "translate-x-3" : ""
                             }`}
                           />
@@ -513,7 +513,7 @@ export default function ChatArea({
                           aria-hidden="true"
                         >
                           <span
-                            className={`block h-3 w-3 rounded-full bg-white transition-transform ${
+                            className={`block h-3 w-3 rounded-full bg-white ${
                               memoryEnabled ? "translate-x-3" : ""
                             }`}
                           />
@@ -584,10 +584,13 @@ export default function ChatArea({
                   setToolsMenuOpen((open) => !open);
                   setModelDropdownOpen(false);
                 }}
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/10 bg-surface-container-high text-on-surface-variant transition-colors hover:bg-surface-bright hover:text-on-surface"
+                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-transparent text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
                 title="Search, memory, and model options"
               >
-                {toolsMenuOpen ? <X className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
+                <LocalIcon
+                  icon={toolsMenuOpen ? "x" : "plus"}
+                  className="h-4 w-4"
+                />
               </button>
 
               <textarea
@@ -604,7 +607,7 @@ export default function ChatArea({
                 <button
                   type="button"
                   onClick={onStopStreaming}
-                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95"
+                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15"
                   title="Stop generation"
                 >
                   <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">
@@ -615,7 +618,7 @@ export default function ChatArea({
                 <button
                   type="submit"
                   disabled={!inputText.trim() || isCreatingChat}
-                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
                   title="Send message"
                 >
                   <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { Pin } from "lucide-react";
+import LocalIcon from "@/components/LocalIcon";
 import { Chat } from "@/types";
 
 interface SidebarProps {
@@ -64,13 +64,13 @@ export default function Sidebar({
       {isOpenMobile && (
         <div
           onClick={onCloseMobile}
-          className="ionx-modal-enter fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
         />
       )}
 
       {/* Persistent Left Sidebar */}
       <aside
-        className={`ionx-sidebar-ui ionx-sidebar-panel fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-white/5 select-none transition-transform duration-300 ${
+        className={`ionx-sidebar-ui fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-white/5 select-none ${
           isOpenMobile ? "translate-x-0" : isOpenDesktop ? "-translate-x-full lg:translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -115,7 +115,7 @@ export default function Sidebar({
                 onNewChat();
                 if (isOpenMobile) onCloseMobile();
               }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface transition-all shadow-sm border border-white/5 cursor-pointer group"
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface transition-colors shadow-sm border border-white/5 cursor-pointer group"
             >
               <div className="flex items-center gap-1.5">
                 <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
@@ -130,7 +130,7 @@ export default function Sidebar({
                 search
               </span>
               <input
-                className="w-full bg-surface-container-low pl-8 pr-3 py-1.5 rounded-md text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 border border-white/5 transition-all"
+                className="w-full bg-surface-container-low pl-8 pr-3 py-1.5 rounded-md text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 border border-white/5 transition-colors"
                 placeholder="Search chats..."
                 type="text"
                 value={searchQuery}
@@ -214,14 +214,14 @@ export default function Sidebar({
                           : isActive
                             ? "opacity-80"
                             : "opacity-0"
-                      } group/pin-control group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white/10 p-1 rounded transition-all shrink-0 flex items-center justify-center cursor-pointer`}
+                      } group/pin-control group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white/10 p-1 rounded transition-colors shrink-0 flex items-center justify-center cursor-pointer`}
                       title="Chat options"
                       aria-label="Chat options"
                     >
                       {chat.is_pinned && activeMenuChatId !== chat.id ? (
                         <>
-                          <Pin
-                            aria-hidden="true"
+                          <LocalIcon
+                            icon="pin"
                             className="w-3.5 h-3.5 text-on-surface-variant group-hover/pin-control:hidden group-focus-visible/pin-control:hidden"
                           />
                           <svg

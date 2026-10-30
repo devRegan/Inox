@@ -111,7 +111,7 @@ function CodeBlock({ language, value }: CodeBlockProps) {
         <div className="flex items-center gap-space-xs">
           <button
             onClick={handleCopy}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-sm font-label-sm transition-all cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-sm font-label-sm transition-colors cursor-pointer"
             title="Copy code"
           >
             <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">

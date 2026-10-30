@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Copy, Database, ExternalLink, RefreshCw, X } from "lucide-react";
+import LocalIcon from "@/components/LocalIcon";
 import { fetchSupabaseStatus } from "@/lib/api";
 
 interface SupabaseModalProps {
@@ -46,13 +46,13 @@ export default function SupabaseModal({
   };
 
   return (
-    <div className="ionx-modal-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-      <div className="ionx-modal-enter-panel relative w-full max-w-xl flex flex-col rounded-2xl bg-[#0f1422] border border-white/10 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+      <div className="relative w-full max-w-xl flex flex-col rounded-2xl bg-[#0f1422] border border-white/10 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#141a2c]">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-              <Database className="w-5 h-5" />
+              <LocalIcon icon="database" className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-lg font-semibold text-white">
@@ -67,7 +67,7 @@ export default function SupabaseModal({
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <LocalIcon icon="x" className="w-5 h-5" />
           </button>
         </div>
 
@@ -84,7 +84,7 @@ export default function SupabaseModal({
             <div className="flex items-center gap-3">
               <div
                 className={`w-3 h-3 rounded-full ${
-                  supabaseReady ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
+                  supabaseReady ? "bg-emerald-400" : "bg-amber-400"
                 }`}
               />
               <div>
@@ -105,7 +105,10 @@ export default function SupabaseModal({
               disabled={checking}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />
+              <LocalIcon
+                icon="refresh-cw"
+                className="w-3.5 h-3.5"
+              />
               <span>Verify</span>
             </button>
           </div>
@@ -130,7 +133,7 @@ export default function SupabaseModal({
                   rel="noopener noreferrer"
                   className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2 inline-flex items-center gap-1 font-medium"
                 >
-                  Supabase SQL Editor <ExternalLink className="w-3 h-3" />
+                  Supabase SQL Editor <LocalIcon icon="external-link" className="w-3 h-3" />
                 </a>
               </li>
               <li>
@@ -155,12 +158,12 @@ export default function SupabaseModal({
             >
               {copied ? (
                 <>
-                  <Check className="w-4 h-4 text-emerald-400" />
+                  <LocalIcon icon="check" className="w-4 h-4 text-emerald-400" />
                   <span className="text-emerald-400">Copied file name!</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-4 h-4 text-slate-400" />
+                  <LocalIcon icon="copy" className="w-4 h-4 text-slate-400" />
                   <span>File: Supabase.sql in root directory</span>
                 </>
               )}

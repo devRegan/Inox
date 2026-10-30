@@ -89,8 +89,8 @@ export default function SettingsModal({
   };
 
   return (
-    <div className="settings-modal-ui ionx-modal-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-      <div className="ionx-modal-enter-panel relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-surface-container-low border border-white/10 shadow-2xl overflow-hidden">
+    <div className="settings-modal-ui fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+      <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl bg-surface-container-low border border-white/10 shadow-2xl overflow-hidden">
         {/* Modal Header */}
         <div className="h-14 px-space-md flex items-center justify-between border-b border-white/5 bg-surface-container shadow-[0_1px_0_rgba(255,255,255,0.04)]">
           <div className="flex items-center gap-space-sm">
@@ -201,7 +201,7 @@ export default function SettingsModal({
                   <button
                     type="submit"
                     disabled={isSubmitting || !newFactText.trim()}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-primary-fixed-dim text-on-primary text-label-sm font-label-sm disabled:opacity-40 transition-all cursor-pointer"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-primary hover:bg-primary-fixed-dim text-on-primary text-label-sm font-label-sm disabled:opacity-40 transition-colors cursor-pointer"
                   >
                     <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">add</span>
                     <span>Save</span>
@@ -245,7 +245,7 @@ export default function SettingsModal({
                     </div>
                     <button
                       onClick={() => handleDeleteFact(mem.id)}
-                      className="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error hover:bg-surface-container-high rounded transition-all cursor-pointer"
+                      className="opacity-0 group-hover:opacity-100 p-1 text-on-surface-variant hover:text-error hover:bg-surface-container-high rounded transition-colors cursor-pointer"
                       title="Delete memory"
                     >
                       <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
@@ -298,13 +298,9 @@ export default function SettingsModal({
                 <button
                   onClick={handleCheckSupabase}
                   disabled={checkingSupabase}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm border border-white/5 transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface text-label-sm font-label-sm border border-white/5 transition-colors cursor-pointer"
                 >
-                  <span
-                    className={`material-symbols-outlined !text-white bg-transparent text-[14px] ${
-                      checkingSupabase ? "animate-spin" : ""
-                    }`}
-                  >
+                  <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
                     refresh
                   </span>
                   <span>{checkingSupabase ? "Checking..." : "Verify"}</span>
@@ -427,7 +423,7 @@ export default function SettingsModal({
         <div className="h-12 px-space-md flex items-center justify-end border-t border-white/5 bg-surface-container shadow-[0_-1px_0_rgba(255,255,255,0.04)]">
           <button
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-DEFAULT bg-surface-container-high hover:bg-surface-bright text-on-surface text-label-sm font-label-sm transition-all cursor-pointer"
+            className="px-3.5 py-1.5 rounded-DEFAULT bg-surface-container-high hover:bg-surface-bright text-on-surface text-label-sm font-label-sm transition-colors cursor-pointer"
           >
             Close
           </button>
