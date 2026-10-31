@@ -22,7 +22,7 @@ async def retrieve_relevant_memory_context(
     ]
 
     for mem in all_memories:
-        text = mem.get("memory_text", "").lower()
+        text = str(mem.get("memory_text") or "").lower()
         score = 0
         for token in query_tokens:
             if re.search(rf"\b{re.escape(token)}\b", text):
@@ -35,7 +35,7 @@ async def retrieve_relevant_memory_context(
         key=lambda item: (
             item[0],
             float(item[1].get("importance_weight") or 0),
-            item[1].get("created_at", ""),
+            str(item[1].get("created_at") or ""),
         ),
         reverse=True,
     )
@@ -93,11 +93,21 @@ async def auto_extract_and_learn(
     seen = set()
     existing_texts: set[str] = set()
     loaded_existing = False
+    disallowed_first_words = {
+        "trying", "working", "going", "looking", "wondering",
+        "thinking", "hoping", "asking", "confused", "tired",
+        "ready", "done", "here", "sorry", "glad", "happy",
+        "not", "unsure", "able", "unable", "just", "also"
+    }
+
     for pattern, category in patterns:
         for match in re.finditer(pattern, user_message, re.IGNORECASE):
             extracted_fact = match.group(1).strip(" \t,;:")
             key = extracted_fact.casefold()
-            if len(extracted_fact) < 6 or key in seen:
+            words = key.split()
+            if len(extracted_fact) < 4 or key in seen:
+                continue
+            if category == "user_fact" and words and words[0] in disallowed_first_words:
                 continue
             seen.add(key)
             if not loaded_existing:

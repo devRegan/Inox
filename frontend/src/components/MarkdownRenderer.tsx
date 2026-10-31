@@ -77,12 +77,19 @@ function CodeBlock({ language, value }: CodeBlockProps) {
 
   const getFileName = () => {
     const lang = (language || "").toLowerCase();
-    if (lang.includes("py")) return "rate_limiter.py";
+    const firstLine = value.split("\n")[0].trim();
+    const fileCommentMatch = /^(?:#|\/\/|--)\s*(?:filename:?\s*|file:?\s*)?([a-zA-Z0-9_\-./]+\.[a-zA-Z0-9]+)$/i.exec(firstLine);
+    if (fileCommentMatch) {
+      return fileCommentMatch[1];
+    }
+    if (lang.includes("py")) return "script.py";
     if (lang.includes("ts") || lang.includes("tsx")) return "component.tsx";
     if (lang.includes("js") || lang.includes("jsx")) return "index.js";
     if (lang.includes("sql")) return "query.sql";
     if (lang.includes("json")) return "data.json";
     if (lang.includes("bash") || lang.includes("sh")) return "script.sh";
+    if (lang.includes("html")) return "index.html";
+    if (lang.includes("css")) return "styles.css";
     return lang ? `snippet.${lang}` : "snippet.txt";
   };
 
@@ -136,6 +143,9 @@ function MarkdownRenderer({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          pre({ children }) {
+            return <>{children}</>;
+          },
           code({ className, children, ...props }) {
             const match = /language-(\w+)/.exec(className || "");
             const isInline = !match && !String(children).includes("\n");

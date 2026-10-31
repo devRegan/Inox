@@ -130,10 +130,12 @@ export default function Home() {
     setCurrentChatId(chatId);
     try {
       const details = await fetchChatDetails(chatId);
+      if (currentChatIdRef.current !== chatId) return;
       setMessages(details.messages || []);
       setHasOlderMessages(details.has_more);
       setSelectedModel(details.chat.model);
     } catch (err) {
+      if (currentChatIdRef.current !== chatId) return;
       console.error(err);
     }
   };
@@ -208,11 +210,17 @@ export default function Home() {
   const handleTogglePin = async (chatId: string, currentPinned: boolean) => {
     try {
       await updateChat(chatId, { is_pinned: !currentPinned });
-      setChats((prev) =>
-        prev.map((c) =>
+      setChats((prev) => {
+        const updated = prev.map((c) =>
           c.id === chatId ? { ...c, is_pinned: !currentPinned } : c
-        )
-      );
+        );
+        return [...updated].sort((a, b) => {
+          if (a.is_pinned !== b.is_pinned) {
+            return a.is_pinned ? -1 : 1;
+          }
+          return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+        });
+      });
     } catch (err) {
       console.error(err);
     }

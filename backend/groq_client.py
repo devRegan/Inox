@@ -88,7 +88,18 @@ async def stream_groq_completion(
 async def _raise_groq_error(response: httpx.Response) -> None:
     body = (await response.aread()).decode("utf-8", errors="replace")
     logging.error("Groq returned HTTP %s: %s", response.status_code, body[:1000])
-    raise RuntimeError(f"Groq request failed with HTTP {response.status_code}.")
+    error_msg = f"Groq request failed with HTTP {response.status_code}."
+    try:
+        data = json.loads(body)
+        if isinstance(data, dict):
+            err = data.get("error")
+            if isinstance(err, dict) and err.get("message"):
+                error_msg = f"Groq Error ({response.status_code}): {err['message']}"
+            elif isinstance(data.get("message"), str):
+                error_msg = f"Groq Error ({response.status_code}): {data['message']}"
+    except Exception:
+        pass
+    raise RuntimeError(error_msg)
 
 
 async def _iter_stream_tokens(response: httpx.Response) -> AsyncGenerator[str, None]:

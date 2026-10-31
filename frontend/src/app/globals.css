@@ -179,9 +179,8 @@ a {
 *,
 *::before,
 *::after {
-  animation: none !important;
-  transition-property: color, background-color, border-color !important;
-  transition-duration: 150ms !important;
+  transition-property: color, background-color, border-color;
+  transition-duration: 150ms;
 }
 
 /* Sleek modern corner radius: more square type but not completely (6px - 10px) */

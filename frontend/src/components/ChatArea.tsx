@@ -215,13 +215,7 @@ export default function ChatArea({
               if (msg.role === "user") {
                 return (
                   <div key={msg.id} className="group flex flex-col items-end w-full gap-1">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="font-label-mono text-[11px] text-outline">
-                        {new Date(msg.created_at).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
+                    <div className="flex items-center mb-0.5">
                       <button
                         onClick={() => setInputText(msg.content)}
                         className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-on-surface-variant hover:text-on-surface rounded-md hover:bg-surface-container-high cursor-pointer"
@@ -259,11 +253,6 @@ export default function ChatArea({
                         Ionx
                       </span>
                     </div>
-                    <span className="font-label-mono text-[10px] text-outline bg-surface-container/60 border border-white/5 px-2 py-0.5 rounded-md">
-                      {typeof msg.metadata?.model === "string"
-                        ? msg.metadata.model.split("/").pop()
-                        : "Assistant"}
-                    </span>
                   </div>
 
                   {/* Web Search Sources - Square-rounded (rounded-lg) */}
@@ -346,19 +335,21 @@ export default function ChatArea({
                       </span>
                       <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
                     </button>
-                    <button
-                      onClick={() => {
-                        const previous = messages[index - 1];
-                        if (previous?.role === "user") {
-                          onSendMessage(previous.content, msg.id);
-                        }
-                      }}
-                      className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
-                      title="Regenerate"
-                    >
-                      <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">refresh</span>
-                      <span>Retry</span>
-                    </button>
+                    {index === messages.length - 1 && messages[index - 1]?.role === "user" && (
+                      <button
+                        onClick={() => {
+                          const previous = messages[index - 1];
+                          if (previous?.role === "user") {
+                            onSendMessage(previous.content, msg.id);
+                          }
+                        }}
+                        className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
+                        title="Regenerate"
+                      >
+                        <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">refresh</span>
+                        <span>Retry</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -544,7 +535,11 @@ export default function ChatArea({
                             <button
                               key={model.id}
                               type="button"
-                              onClick={() => onSelectModel(model.id)}
+                              onClick={() => {
+                                onSelectModel(model.id);
+                                setModelDropdownOpen(false);
+                                setToolsMenuOpen(false);
+                              }}
                               className={`flex w-full items-start justify-between gap-2 rounded-md px-3 py-2 text-left transition-colors ${
                                 selectedModel === model.id
                                   ? "bg-primary/15 text-primary"

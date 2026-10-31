@@ -2,8 +2,16 @@ import asyncio
 import hmac
 import json
 import secrets
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
+
+# Ensure backend directory is in sys.path so imports resolve from any execution context
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse

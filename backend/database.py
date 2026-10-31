@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, TypeVar
+from urllib.parse import quote
 import httpx
 
 from config import (
@@ -399,6 +400,8 @@ class DatabaseService:
                         items = res.json() if res.content else []
                         if items:
                             return items[0]
+                        if res.status_code == 204:
+                            return await self.get_chat(chat_id, user_email)
                         return None
                     self._mark_cloud_operation_failed()
                     logging.warning("Supabase update_chat returned %s: %s", res.status_code, res.text)
@@ -445,8 +448,10 @@ class DatabaseService:
                         f"{self.supabase_url}/rest/v1/chats?id=eq.{chat_id}&user_email=eq.{user_email}",
                         headers=self.headers,
                     )
-                    if res.status_code in (200, 204):
-                        return bool(res.json()) if res.content else False
+                    if res.status_code == 200:
+                        return bool(res.json()) if res.content else True
+                    if res.status_code == 204:
+                        return True
                     self._mark_cloud_operation_failed()
                     logging.warning("Supabase delete_chat returned %s: %s", res.status_code, res.text)
             except httpx.HTTPError as e:
@@ -484,8 +489,8 @@ class DatabaseService:
             try:
                 query = f"{self.supabase_url}/rest/v1/messages?chat_id=eq.{chat_id}"
                 if before:
-                    query += f"&created_at=lt.{before}"
-                query += "&order=created_at.desc"
+                    query += f"&created_at=lt.{quote(before, safe='')}"
+                query += "&order=created_at.desc,id.desc"
                 if bounded_limit is not None:
                     query += f"&limit={bounded_limit}"
                 async with httpx.AsyncClient(timeout=8.0) as client:
@@ -512,7 +517,7 @@ class DatabaseService:
             sql = (
                 "SELECT * FROM messages WHERE "
                 + " AND ".join(conditions)
-                + " ORDER BY created_at DESC"
+                + " ORDER BY created_at DESC, id DESC"
             )
             if bounded_limit is not None:
                 sql += " LIMIT ?"
@@ -617,8 +622,10 @@ class DatabaseService:
                         f"{self.supabase_url}/rest/v1/messages?id=eq.{message_id}&chat_id=eq.{chat_id}",
                         headers=self.headers,
                     )
-                    if response.status_code in (200, 204):
-                        return bool(response.json()) if response.content else False
+                    if response.status_code == 200:
+                        return bool(response.json()) if response.content else True
+                    if response.status_code == 204:
+                        return True
                     self._mark_cloud_operation_failed()
             except httpx.HTTPError as error:
                 self._mark_cloud_operation_failed()
@@ -743,8 +750,10 @@ class DatabaseService:
                         f"{self.supabase_url}/rest/v1/memories?id=eq.{memory_id}&user_email=eq.{user_email}",
                         headers=self.headers,
                     )
-                    if res.status_code in (200, 204):
-                        return bool(res.json()) if res.content else False
+                    if res.status_code == 200:
+                        return bool(res.json()) if res.content else True
+                    if res.status_code == 204:
+                        return True
                     self._mark_cloud_operation_failed()
                     logging.warning("Supabase delete_memory returned %s: %s", res.status_code, res.text)
             except httpx.HTTPError as e:

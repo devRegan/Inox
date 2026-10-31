@@ -106,6 +106,31 @@ class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requests[1][1][0]["content"], "preserve this")
         self.assertIsNone(requests[2][1][1]["chat_id"])
 
+    async def test_supabase_delete_handles_204_status(self):
+        self.db.supabase_ready = True
+        fake_response = SimpleNamespace(status_code=204, content=b"", text="")
+        with patch("httpx.AsyncClient.delete", new=AsyncMock(return_value=fake_response)):
+            self.assertTrue(await self.db.delete_chat("test-chat-id"))
+            self.assertTrue(await self.db.delete_memory("test-memory-id"))
+
+    async def test_supabase_get_messages_encodes_before_cursor(self):
+        self.db.supabase_ready = True
+        fake_response = SimpleNamespace(
+            status_code=200,
+            json=lambda: [{"id": "m1", "content": "msg", "sources": [], "metadata": {}}],
+        )
+        called_urls = []
+        async def fake_get(url, headers):
+            called_urls.append(url)
+            return fake_response
+
+        with patch("httpx.AsyncClient.get", side_effect=fake_get):
+            await self.db.get_messages(
+                "chat-123", before="2026-10-30T13:40:00+00:00"
+            )
+            self.assertTrue(any("%2B00%3A00" in u for u in called_urls))
+            self.assertTrue(any("order=created_at.desc%2Cid.desc" in u or "order=created_at.desc,id.desc" in u for u in called_urls))
+
 
 class MemoryExtractionTests(unittest.IsolatedAsyncioTestCase):
     async def test_extracts_only_the_fact_and_deduplicates(self):
