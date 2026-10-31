@@ -81,7 +81,7 @@ export default function Sidebar({
               <Image
                 alt="Ionx Logo"
                 className="h-6 w-6 object-contain rounded-md"
-                src="/ionx-logo.png"
+                src="/icons/Ionx.png"
                 width={24}
                 height={24}
               />

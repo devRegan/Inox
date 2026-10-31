@@ -11,7 +11,7 @@
 - **Live Web Intelligence**: Tavily Search API with autonomous query extraction, source citation cards, and clickable markdown links.
 - **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions for `reganddev@gmail.com`.
 - **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, locally hosted Material Symbols, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
-- **Branding**: Atomic identity icon (`frontend/public/icons/Atom.png`).
+- **Branding**: Ionx identity icon (`frontend/public/icons/Ionx.png`).
 
 ---
 

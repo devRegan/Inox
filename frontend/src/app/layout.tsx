@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   title: "Ionx",
   description: "Ionx - Autonomous AI workspace with Groq, Tavily, and Supabase Memory.",
   icons: {
-    icon: "/ionx-logo.png",
+    icon: "/icons/Ionx.png",
   },
 };
 

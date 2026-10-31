@@ -197,7 +197,7 @@ export default function ChatArea({
               <Image
                 alt="Ionx Logo"
                 className="h-10 w-10 rounded-xl object-contain opacity-90"
-                src="/ionx-logo.png"
+                src="/icons/Ionx.png"
                 width={40}
                 height={40}
                 priority
@@ -245,7 +245,7 @@ export default function ChatArea({
                       <Image
                         alt="Ionx Logo"
                         className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
-                        src="/ionx-logo.png"
+                        src="/icons/Ionx.png"
                         width={20}
                         height={20}
                       />
@@ -364,7 +364,7 @@ export default function ChatArea({
                   <Image
                     alt="Ionx Logo"
                     className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
-                    src="/ionx-logo.png"
+                    src="/icons/Ionx.png"
                     width={20}
                     height={20}
                   />
