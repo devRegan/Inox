@@ -96,6 +96,7 @@ The updated `Supabase.sql` is safe to rerun. It replaces the old unrestricted po
 ## 🧠 Cross-Chat Learning & Memory
 
 Ionx gets smarter the more you use it:
+- New chats are saved only after the first message is sent; opening or leaving an empty chat does not create a database record.
 - As you discuss projects and preferences, Ionx automatically detects and persists facts in Supabase.
 - Whenever you create a new chat, Ionx queries past memories and relevant excerpts to inform its answers.
 - You can inspect, add, or delete memories anytime by clicking **Ionx Memory Brain** in the sidebar.

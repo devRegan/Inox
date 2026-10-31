@@ -24,8 +24,6 @@ interface ChatAreaProps {
   onToggleMemory: () => void;
   onSendMessage: (text: string, retryMessageId?: string) => void;
   onOpenMobileSidebar: () => void;
-  isCreatingChat: boolean;
-  chatCreationError: string | null;
   isStreaming: boolean;
   streamStatus: StreamStatus;
   currentStreamContent: string;
@@ -51,8 +49,6 @@ export default function ChatArea({
   onToggleMemory,
   onSendMessage,
   onOpenMobileSidebar,
-  isCreatingChat,
-  chatCreationError,
   isStreaming,
   streamStatus,
   currentStreamContent,
@@ -100,7 +96,7 @@ export default function ChatArea({
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputText.trim() || isStreaming || isCreatingChat) return;
+    if (!inputText.trim() || isStreaming) return;
     shouldAutoScrollRef.current = true;
     onSendMessage(inputText.trim());
     setInputText("");
@@ -177,11 +173,6 @@ export default function ChatArea({
           onScroll={handleConversationScroll}
           className="w-full max-w-4xl mx-auto px-space-md pt-0 flex flex-col gap-5 conversation-river"
         >
-          {chatCreationError && (
-            <div role="alert" className="rounded-lg border border-error/30 bg-error-container/20 px-4 py-3 text-sm text-error">
-              {chatCreationError}
-            </div>
-          )}
           {hasOlderMessages && (
             <button
               type="button"
@@ -206,9 +197,6 @@ export default function ChatArea({
                 <h1 className="text-lg font-semibold text-on-surface">What can I help with?</h1>
                 <p className="text-sm text-on-surface-variant">Start a new conversation or choose one from your chat history.</p>
               </div>
-              {isCreatingChat && (
-                <span className="text-xs text-outline" role="status">Creating your new chat...</span>
-              )}
             </div>
           ) : (
             messages.map((msg, index) => {
@@ -612,7 +600,7 @@ export default function ChatArea({
               ) : (
                 <button
                   type="submit"
-                  disabled={!inputText.trim() || isCreatingChat}
+                  disabled={!inputText.trim()}
                   className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
                   title="Send message"
                 >

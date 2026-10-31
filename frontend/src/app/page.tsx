@@ -10,7 +10,6 @@ import {
   apiFetch,
   fetchChatDetails,
   fetchChats,
-  createChat,
   fetchOlderMessages,
   fetchMemories,
   fetchModels,
@@ -37,8 +36,6 @@ export default function Home() {
   const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean>(true);
-  const [isCreatingChat, setIsCreatingChat] = useState<boolean>(false);
-  const [chatCreationError, setChatCreationError] = useState<string | null>(null);
 
   // Streaming state
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
@@ -125,7 +122,7 @@ export default function Home() {
   }, [loadInitialData]);
 
   const handleSelectChat = async (chatId: string) => {
-    if (isStreaming || isCreatingChat) return;
+    if (isStreaming) return;
     currentChatIdRef.current = chatId;
     setCurrentChatId(chatId);
     try {
@@ -140,25 +137,12 @@ export default function Home() {
     }
   };
 
-  const handleNewChat = async () => {
-    if (isStreaming || isCreatingChat) return;
+  const handleNewChat = () => {
+    if (isStreaming) return;
     currentChatIdRef.current = null;
     setCurrentChatId(null);
     setMessages([]);
     setHasOlderMessages(false);
-    setChatCreationError(null);
-    setIsCreatingChat(true);
-    try {
-      const chat = await createChat("New Conversation", selectedModel);
-      currentChatIdRef.current = chat.id;
-      setCurrentChatId(chat.id);
-      setChats((previous) => [chat, ...previous.filter((item) => item.id !== chat.id)]);
-    } catch (error) {
-      console.error("Could not create a new chat:", error);
-      setChatCreationError("Could not create a new chat. Check the backend connection and try again.");
-    } finally {
-      setIsCreatingChat(false);
-    }
   };
 
   const handleLoadOlderMessages = async () => {
@@ -250,8 +234,7 @@ export default function Home() {
 
   // Streaming message handler
   const handleSendMessage = async (text: string, retryMessageId?: string) => {
-    if (!text.trim() || isStreaming || isCreatingChat) return;
-    setChatCreationError(null);
+    if (!text.trim() || isStreaming) return;
     if (!retryMessageId) {
       const tempUserMsg: Message = {
         id: `temp-${Date.now()}`,
@@ -518,8 +501,6 @@ export default function Home() {
         onToggleMemory={() => setEnableMemory((enabled) => !enabled)}
         onSendMessage={handleSendMessage}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-        isCreatingChat={isCreatingChat}
-        chatCreationError={chatCreationError}
         isStreaming={isStreaming}
         streamStatus={streamStatus}
         currentStreamContent={currentStreamContent}
