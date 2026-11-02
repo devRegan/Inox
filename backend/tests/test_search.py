@@ -11,11 +11,20 @@ from search import (
 
 
 class ImageSearchIntentTests(unittest.TestCase):
-    def test_explicit_image_request_triggers_search_with_web_search_disabled(self):
+    def test_explicit_image_request_does_not_override_disabled_web_search(self):
         prompt = "Show me an iamge of the current latest Apple device"
 
         self.assertTrue(should_trigger_image_search(prompt))
-        self.assertTrue(should_trigger_search(prompt, manual_toggle=False))
+        self.assertFalse(should_trigger_search(prompt, manual_toggle=False))
+        self.assertTrue(should_trigger_search(prompt, manual_toggle=True))
+
+    def test_current_information_queries_do_not_search_unless_enabled(self):
+        self.assertFalse(
+            should_trigger_search("What is the latest version?", manual_toggle=False)
+        )
+        self.assertTrue(
+            should_trigger_search("What is the latest version?", manual_toggle=True)
+        )
 
     def test_look_like_request_triggers_image_search(self):
         self.assertTrue(should_trigger_image_search("What does the newest iPhone look like?"))

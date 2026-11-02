@@ -7,6 +7,7 @@ import { Message, ModelInfo, ResponsePreferences, SourceCitation, StreamStatus }
 import MarkdownRenderer from "./MarkdownRenderer";
 
 interface ChatAreaProps {
+  accountId: string;
   currentChatId: string | null;
   currentChatTitle: string;
   profileDisplayName: string;
@@ -63,6 +64,7 @@ const PROMPT_TEMPLATES: PromptTemplate[] = [
 ];
 
 export default function ChatArea({
+  accountId,
   currentChatId,
   currentChatTitle,
   profileDisplayName,
@@ -112,13 +114,15 @@ export default function ChatArea({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const instructionsRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const promptTemplatesStorageKey = `ionx-prompt-templates:${accountId}`;
+  const chatDraftsStorageKey = `ionx-chat-drafts:${accountId}`;
 
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
       try {
         const stored = JSON.parse(
-          localStorage.getItem("ionx-prompt-templates") || "[]"
+          localStorage.getItem(promptTemplatesStorageKey) || "[]"
         ) as unknown;
         if (
           active &&
@@ -146,18 +150,18 @@ export default function ChatArea({
       active = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [promptTemplatesStorageKey]);
 
   const setDraftText = (value: string) => {
     setInputText(value);
     try {
       const drafts = JSON.parse(
-        localStorage.getItem("ionx-chat-drafts") || "{}"
+        localStorage.getItem(chatDraftsStorageKey) || "{}"
       ) as Record<string, string>;
       const key = currentChatId || "new-chat";
       if (value) drafts[key] = value;
       else delete drafts[key];
-      localStorage.setItem("ionx-chat-drafts", JSON.stringify(drafts));
+      localStorage.setItem(chatDraftsStorageKey, JSON.stringify(drafts));
     } catch (error) {
       console.warn("Could not save chat draft:", error);
     }
@@ -199,7 +203,7 @@ export default function ChatArea({
       let restoredDraft = "";
       try {
         const drafts = JSON.parse(
-          localStorage.getItem("ionx-chat-drafts") || "{}"
+          localStorage.getItem(chatDraftsStorageKey) || "{}"
         ) as Record<string, string>;
         restoredDraft = drafts[currentChatId || "new-chat"] || "";
       } catch (error) {
@@ -212,7 +216,7 @@ export default function ChatArea({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [currentChatId]);
+  }, [chatDraftsStorageKey, currentChatId]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -314,7 +318,7 @@ export default function ChatArea({
     const template: PromptTemplate = { name, prompt, custom: true };
     const updated = [...promptTemplates.filter((item) => item.custom), template];
     try {
-      localStorage.setItem("ionx-prompt-templates", JSON.stringify(updated));
+      localStorage.setItem(promptTemplatesStorageKey, JSON.stringify(updated));
       setPromptTemplates([...PROMPT_TEMPLATES, ...updated]);
       setNewTemplateName("");
       setTemplateError(null);
@@ -329,7 +333,7 @@ export default function ChatArea({
       (item) => item.custom && item.name !== name
     );
     try {
-      localStorage.setItem("ionx-prompt-templates", JSON.stringify(updated));
+      localStorage.setItem(promptTemplatesStorageKey, JSON.stringify(updated));
       setPromptTemplates([...PROMPT_TEMPLATES, ...updated]);
       setTemplateError(null);
     } catch (error) {

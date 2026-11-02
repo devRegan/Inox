@@ -3,6 +3,7 @@ import unittest
 from pydantic import ValidationError
 from unittest.mock import AsyncMock, patch
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from main import ChatStreamRequest, SESSION_TOKEN, UpdateChatRequest, app
@@ -11,6 +12,16 @@ from main import ChatStreamRequest, SESSION_TOKEN, UpdateChatRequest, app
 class LocalApiSecurityTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        self.verify_supabase_user = patch(
+            "main.verify_supabase_access_token",
+            new=AsyncMock(return_value="alice@example.com"),
+        )
+        self.verify_supabase_user.start()
+        self.addCleanup(self.verify_supabase_user.stop)
+        self.auth_headers = {
+            "Authorization": f"Bearer {SESSION_TOKEN}",
+            "X-Supabase-Access-Token": "valid-test-token",
+        }
 
     def test_api_routes_require_local_session_token(self):
         self.assertEqual(self.client.get("/api/models").status_code, 401)
@@ -18,7 +29,28 @@ class LocalApiSecurityTests(unittest.TestCase):
             "/api/models",
             headers={"Authorization": f"Bearer {SESSION_TOKEN}"},
         )
+        self.assertEqual(response.status_code, 401)
+        response = self.client.get("/api/models", headers=self.auth_headers)
         self.assertEqual(response.status_code, 200)
+
+    def test_api_rejects_invalid_supabase_sessions(self):
+        with patch(
+            "main.verify_supabase_access_token",
+            new=AsyncMock(
+                side_effect=HTTPException(
+                    status_code=401, detail="Supabase session is invalid or expired."
+                )
+            ),
+        ):
+            response = self.client.get("/api/models", headers=self.auth_headers)
+        self.assertEqual(response.status_code, 401)
+
+    def test_chat_queries_are_scoped_to_verified_account_email(self):
+        with patch("main.db.get_chats", new=AsyncMock(return_value=[])) as get_chats:
+            response = self.client.get("/api/chats", headers=self.auth_headers)
+
+        self.assertEqual(response.status_code, 200)
+        get_chats.assert_awaited_once_with(user_email="alice@example.com")
 
     def test_session_token_requires_frontend_origin(self):
         self.assertEqual(self.client.get("/api/session").status_code, 403)
@@ -35,7 +67,9 @@ class LocalApiSecurityTests(unittest.TestCase):
             headers={
                 "Origin": "http://localhost:3000",
                 "Access-Control-Request-Method": "GET",
-                "Access-Control-Request-Headers": "authorization",
+                "Access-Control-Request-Headers": (
+                    "authorization,x-supabase-access-token"
+                ),
             },
         )
         blocked = self.client.options(
@@ -43,7 +77,9 @@ class LocalApiSecurityTests(unittest.TestCase):
             headers={
                 "Origin": "https://example.invalid",
                 "Access-Control-Request-Method": "GET",
-                "Access-Control-Request-Headers": "authorization",
+                "Access-Control-Request-Headers": (
+                    "authorization,x-supabase-access-token"
+                ),
             },
         )
         self.assertEqual(allowed.status_code, 200)
@@ -113,6 +149,9 @@ class LocalApiSecurityTests(unittest.TestCase):
             patch("main.stream_groq_completion", side_effect=fake_stream),
             patch("main.auto_extract_and_learn", new=AsyncMock(return_value=None)),
         ):
+            self.client.headers.update(
+                {"X-Supabase-Access-Token": "valid-test-token"}
+            )
             response = self.client.post(
                 "/api/chat/stream",
                 headers={"Authorization": f"Bearer {SESSION_TOKEN}"},

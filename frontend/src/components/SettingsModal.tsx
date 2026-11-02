@@ -16,6 +16,8 @@ interface SettingsModalProps {
   profile: AccountProfile;
   accountEmail: string;
   onProfileChange: (profile: AccountProfile) => boolean;
+  onAvatarUpload: (file: File) => Promise<string>;
+  onAvatarRemove: () => Promise<string>;
   theme: AppTheme;
   onThemeChange: (theme: AppTheme) => boolean;
 }
@@ -31,6 +33,8 @@ export default function SettingsModal({
   profile,
   accountEmail,
   onProfileChange,
+  onAvatarUpload,
+  onAvatarRemove,
   theme,
   onThemeChange,
 }: SettingsModalProps) {
@@ -44,6 +48,9 @@ export default function SettingsModal({
   const [supabaseMsg, setSupabaseMsg] = useState<string | null>(null);
   const [copiedSchema, setCopiedSchema] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [profileDraft, setProfileDraft] = useState(profile);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [themeError, setThemeError] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -98,7 +105,9 @@ export default function SettingsModal({
     setTimeout(() => setCopiedSchema(false), 2000);
   };
 
-  const handleAvatarSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarSelection = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -110,32 +119,63 @@ export default function SettingsModal({
       setProfileError("Profile images must be 2 MB or smaller.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        setProfileError("Could not read the selected profile image.");
-        return;
+    setIsUploadingAvatar(true);
+    try {
+      const avatarDataUrl = await onAvatarUpload(file);
+      setProfileDraft((current) => ({ ...current, avatarDataUrl }));
+      setProfileError(null);
+      setProfileSaved(false);
+    } catch (error) {
+      console.error("Could not upload profile photo:", error);
+      setProfileError(
+        error instanceof Error ? error.message : "Could not upload your profile photo."
+      );
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const handleAvatarRemoval = async () => {
+    setIsUploadingAvatar(true);
+    try {
+      const avatarDataUrl = await onAvatarRemove();
+      setProfileDraft((current) => ({ ...current, avatarDataUrl }));
+      setProfileError(null);
+      setProfileSaved(false);
+    } catch (error) {
+      console.error("Could not remove profile photo:", error);
+      const message =
+        error instanceof Error ? error.message : "Could not remove your profile photo.";
+      if (message.startsWith("Profile photo was reset,")) {
+        setProfileDraft((current) => ({ ...current, avatarDataUrl: "" }));
       }
       setProfileError(
-        onProfileChange({ ...profile, avatarDataUrl: reader.result })
-          ? null
-          : "Could not save your profile photo in this browser."
+        message
       );
-    };
-    reader.onerror = () => {
-      console.error("Could not read profile image:", reader.error);
-      setProfileError("Could not read the selected profile image.");
-    };
-    reader.readAsDataURL(file);
+    } finally {
+      setIsUploadingAvatar(false);
+    }
   };
 
   const updateProfileField = (field: keyof AccountProfile, value: string) => {
-    setProfileError(
-      onProfileChange({ ...profile, [field]: value })
-        ? null
-        : "Could not save profile changes in this browser."
-    );
+    setProfileDraft((current) => ({ ...current, [field]: value }));
+    setProfileError(null);
+    setProfileSaved(false);
   };
+
+  const handleProfileSave = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!onProfileChange(profileDraft)) {
+      setProfileError("Could not save profile changes in this browser.");
+      setProfileSaved(false);
+      return;
+    }
+    setProfileError(null);
+    setProfileSaved(true);
+  };
+
+  const profileChanged =
+    JSON.stringify(profileDraft) !== JSON.stringify(profile);
 
   return (
     <div className="settings-modal-ui fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6">
@@ -353,7 +393,7 @@ export default function SettingsModal({
 
             {activeTab === "profile" && (
               <form
-                onSubmit={(event) => event.preventDefault()}
+                onSubmit={handleProfileSave}
                 className="mx-auto max-w-3xl space-y-6"
               >
                 <div>
@@ -364,10 +404,10 @@ export default function SettingsModal({
                 </div>
 
                 <div className="flex flex-col gap-5 rounded-xl border border-white/10 bg-surface-container p-5 sm:flex-row sm:items-center">
-                  {profile.avatarDataUrl ? (
+                  {profileDraft.avatarDataUrl ? (
                     <Image
-                      src={profile.avatarDataUrl}
-                      alt={`${profile.displayName || "Profile"} avatar`}
+                      src={profileDraft.avatarDataUrl}
+                      alt={`${profileDraft.displayName || "Profile"} avatar`}
                       width={80}
                       height={80}
                       unoptimized
@@ -375,35 +415,31 @@ export default function SettingsModal({
                     />
                   ) : (
                     <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/15 text-2xl font-semibold text-primary">
-                      {(profile.displayName.trim()[0] || "U").toUpperCase()}
+                      {(profileDraft.displayName.trim()[0] || "U").toUpperCase()}
                     </div>
                   )}
                   <div className="space-y-2">
                     <p className="text-sm font-medium text-on-surface">Profile photo</p>
                     <div className="flex flex-wrap gap-2">
-                      <label className="cursor-pointer rounded-lg border border-white/10 bg-surface-container-high px-3 py-2 text-xs text-on-surface hover:bg-surface-container-highest">
-                        Upload image
+                      <label className={`rounded-lg border border-white/10 bg-surface-container-high px-3 py-2 text-xs text-on-surface hover:bg-surface-container-highest ${isUploadingAvatar ? "cursor-wait opacity-60" : "cursor-pointer"}`}>
+                        {isUploadingAvatar ? "Saving photo..." : "Upload image"}
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp"
                           onChange={handleAvatarSelection}
+                          disabled={isUploadingAvatar}
                           className="sr-only"
                           aria-label="Upload profile image"
                         />
                       </label>
-                      {profile.avatarDataUrl && (
+                      {profileDraft.avatarDataUrl && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setProfileError(
-                              onProfileChange({ ...profile, avatarDataUrl: "" })
-                                ? null
-                                : "Could not remove your profile photo."
-                            );
-                          }}
-                          className="rounded-lg px-3 py-2 text-xs text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                          onClick={() => void handleAvatarRemoval()}
+                          disabled={isUploadingAvatar}
+                          className="rounded-lg px-3 py-2 text-xs text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface disabled:opacity-60"
                         >
-                          Remove image
+                          Reset image
                         </button>
                       )}
                     </div>
@@ -416,12 +452,17 @@ export default function SettingsModal({
                     {profileError}
                   </p>
                 )}
+                {profileSaved && (
+                  <p role="status" className="text-sm text-secondary">
+                    Profile changes saved.
+                  </p>
+                )}
 
                 <div className="space-y-4 rounded-xl border border-white/10 bg-surface-container p-5">
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-on-surface">Display name</span>
                     <input
-                      value={profile.displayName}
+                      value={profileDraft.displayName}
                       maxLength={48}
                       onChange={(event) =>
                         updateProfileField("displayName", event.target.value)
@@ -438,14 +479,14 @@ export default function SettingsModal({
                       className="w-full cursor-not-allowed rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface-variant"
                     />
                     <span className="block text-[11px] text-outline">
-                      Email is managed by the configured Ionx account.
+                      Email is managed by your Supabase account.
                     </span>
                   </label>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="block space-y-1.5">
                       <span className="text-xs font-medium text-on-surface">Role</span>
                       <input
-                        value={profile.role}
+                        value={profileDraft.role}
                         maxLength={80}
                         onChange={(event) => updateProfileField("role", event.target.value)}
                         className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
@@ -455,7 +496,7 @@ export default function SettingsModal({
                     <label className="block space-y-1.5">
                       <span className="text-xs font-medium text-on-surface">Company or project</span>
                       <input
-                        value={profile.company}
+                        value={profileDraft.company}
                         maxLength={80}
                         onChange={(event) => updateProfileField("company", event.target.value)}
                         className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
@@ -466,7 +507,7 @@ export default function SettingsModal({
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-on-surface">Location</span>
                     <input
-                      value={profile.location}
+                      value={profileDraft.location}
                       maxLength={80}
                       onChange={(event) => updateProfileField("location", event.target.value)}
                       className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
@@ -476,7 +517,7 @@ export default function SettingsModal({
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-on-surface">About</span>
                     <textarea
-                      value={profile.bio}
+                      value={profileDraft.bio}
                       maxLength={280}
                       rows={3}
                       onChange={(event) => updateProfileField("bio", event.target.value)}
@@ -484,14 +525,14 @@ export default function SettingsModal({
                       placeholder="A short bio for your workspace..."
                     />
                     <span className="block text-right text-[11px] text-outline">
-                      {profile.bio.length}/280
+                      {profileDraft.bio.length}/280
                     </span>
                   </label>
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-on-surface">Website</span>
                     <input
                       type="url"
-                      value={profile.website}
+                      value={profileDraft.website}
                       maxLength={200}
                       onChange={(event) => updateProfileField("website", event.target.value)}
                       className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
@@ -500,8 +541,29 @@ export default function SettingsModal({
                   </label>
                 </div>
                 <p className="text-xs text-outline">
-                  Profile details and photo are saved in this browser only.
+                  Your photo is stored in your Supabase account. Other profile details stay on this device until saved.
                 </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileDraft(profile);
+                      setProfileError(null);
+                      setProfileSaved(false);
+                    }}
+                    disabled={!profileChanged || isUploadingAvatar}
+                    className="rounded-lg border border-white/10 px-4 py-2 text-sm text-on-surface-variant hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!profileChanged || isUploadingAvatar}
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Save changes
+                  </button>
+                </div>
               </form>
             )}
 

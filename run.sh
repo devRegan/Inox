@@ -12,7 +12,7 @@ cd "$ROOT_DIR"
 echo "================================================="
 echo "  🚀 Starting Ionx AI Workspace"
 echo "  ⚡ Groq • 🌐 Tavily Live Web • 🗄️ Supabase"
-echo "  👤 User: reganddev@gmail.com"
+echo "  👤 Account: Supabase sign-in"
 echo "================================================="
 
 # Trap Ctrl+C (SIGINT) to kill both background processes
@@ -64,9 +64,7 @@ for _ in {1..20}; do
         -H "Origin: http://localhost:3000" http://127.0.0.1:8000/api/session 2>/dev/null)"; then
         BACKEND_SESSION_TOKEN="$(printf '%s' "$SESSION_RESPONSE" | "$BACKEND_PYTHON" -c \
             'import json, sys; print(json.load(sys.stdin)["token"])')"
-        if [ -n "$BACKEND_SESSION_TOKEN" ] && curl --silent --fail --max-time 2 \
-            -H "Authorization: Bearer $BACKEND_SESSION_TOKEN" \
-            http://127.0.0.1:8000/api/models >/dev/null; then
+        if [ -n "$BACKEND_SESSION_TOKEN" ]; then
             BACKEND_READY=1
             break
         fi
@@ -86,6 +84,14 @@ fi
 
 # 3. Start Next.js Frontend
 echo "-> Starting Next.js frontend on http://localhost:3000..."
+NEXT_PUBLIC_SUPABASE_URL="$("$BACKEND_PYTHON" -c 'from config import SUPABASE_URL; print(SUPABASE_URL)')"
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$("$BACKEND_PYTHON" -c 'from config import SUPABASE_PUBLISHABLE_KEY; print(SUPABASE_PUBLISHABLE_KEY)')"
+export NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+
+if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ]; then
+    echo "Warning: Supabase URL or publishable key is missing from the root .env; sign-in will not be available."
+fi
+
 cd "$ROOT_DIR/frontend"
 npm run dev -- --hostname 127.0.0.1 &
 FRONTEND_PID=$!

@@ -3,6 +3,7 @@ import base64
 import binascii
 import hmac
 import json
+import logging
 import secrets
 import sys
 from datetime import datetime
@@ -17,13 +18,15 @@ if str(BASE_DIR) not in sys.path:
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+import httpx
 from pydantic import BaseModel, Field, field_validator
 
 from config import (
     AVAILABLE_MODELS,
     DEFAULT_MODEL,
-    DEFAULT_USER_EMAIL,
-    DEFAULT_USER_NAME,
+    SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY,
+    SUPABASE_URL,
 )
 from database import db
 from groq_client import build_system_message, stream_groq_completion
@@ -53,8 +56,61 @@ app.add_middleware(
     allow_origins=list(ALLOWED_FRONTEND_ORIGINS),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-Supabase-Access-Token"],
 )
+
+
+async def verify_supabase_access_token(access_token: str) -> str:
+    api_key = SUPABASE_PUBLISHABLE_KEY or SUPABASE_SECRET_KEY
+    if not SUPABASE_URL or not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase authentication is not configured on the backend.",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(
+                f"{SUPABASE_URL}/auth/v1/user",
+                headers={
+                    "apikey": api_key,
+                    "Authorization": f"Bearer {access_token}",
+                },
+            )
+    except httpx.HTTPError as error:
+        logging.warning("Could not verify Supabase access token: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase authentication is temporarily unavailable.",
+        ) from error
+
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=401, detail="Supabase session is invalid or expired.")
+    if not response.is_success:
+        logging.warning(
+            "Supabase token verification returned status %s",
+            response.status_code,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase authentication is temporarily unavailable.",
+        )
+
+    try:
+        user = response.json()
+    except ValueError as error:
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase returned an invalid authentication response.",
+        ) from error
+
+    email = user.get("email") if isinstance(user, dict) else None
+    if not isinstance(email, str) or not email:
+        raise HTTPException(
+            status_code=401,
+            detail="A verified email address is required for this workspace.",
+        )
+    return email
 
 
 @app.middleware("http")
@@ -68,6 +124,19 @@ async def require_local_session(request: Request, call_next):
             return JSONResponse(
                 {"detail": "Local app session required"},
                 status_code=401,
+            )
+        access_token = request.headers.get("x-supabase-access-token", "")
+        if not access_token:
+            return JSONResponse(
+                {"detail": "Supabase sign-in required"},
+                status_code=401,
+            )
+        try:
+            request.state.user_email = await verify_supabase_access_token(access_token)
+        except HTTPException as error:
+            return JSONResponse(
+                {"detail": error.detail},
+                status_code=error.status_code,
             )
     return await call_next(request)
 
@@ -172,12 +241,12 @@ async def create_local_session(request: Request):
 
 
 @app.get("/api/health")
-async def health_check():
+async def health_check(request: Request):
     supabase_status = await db.verify_supabase_tables()
     return {
         "status": "healthy",
         "service": "Ionx AI Platform",
-        "user_email": DEFAULT_USER_EMAIL,
+        "user_email": request.state.user_email,
         "default_model": DEFAULT_MODEL,
         "supabase": supabase_status,
     }
@@ -200,25 +269,25 @@ async def get_models():
 
 
 @app.get("/api/chats")
-async def list_chats():
-    chats = await db.get_chats(user_email=DEFAULT_USER_EMAIL)
+async def list_chats(request: Request):
+    chats = await db.get_chats(user_email=request.state.user_email)
     return {"chats": chats}
 
 
 @app.post("/api/chats")
-async def create_new_chat(payload: CreateChatRequest):
+async def create_new_chat(payload: CreateChatRequest, request: Request):
     chat = await db.create_chat(
         title=payload.title or "New Conversation",
         model=payload.model or DEFAULT_MODEL,
-        user_email=DEFAULT_USER_EMAIL,
+        user_email=request.state.user_email,
         system_prompt=payload.system_prompt or "",
     )
     return chat
 
 
 @app.get("/api/chats/{chat_id}")
-async def get_chat_details(chat_id: str):
-    chat = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+async def get_chat_details(chat_id: str, request: Request):
+    chat = await db.get_chat(chat_id, user_email=request.state.user_email)
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found")
     page = await db.get_messages(chat_id, limit=101)
@@ -232,10 +301,11 @@ async def get_chat_details(chat_id: str):
 @app.get("/api/chats/{chat_id}/messages")
 async def get_older_chat_messages(
     chat_id: str,
+    request: Request,
     before: datetime,
     limit: int = 100,
 ):
-    chat = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+    chat = await db.get_chat(chat_id, user_email=request.state.user_email)
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found")
     page = await db.get_messages(
@@ -250,17 +320,21 @@ async def get_older_chat_messages(
 
 
 @app.patch("/api/chats/{chat_id}")
-async def update_chat_details(chat_id: str, payload: UpdateChatRequest):
+async def update_chat_details(
+    chat_id: str, payload: UpdateChatRequest, request: Request
+):
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
-    updated = await db.update_chat(chat_id, updates, user_email=DEFAULT_USER_EMAIL)
+    updated = await db.update_chat(
+        chat_id, updates, user_email=request.state.user_email
+    )
     if not updated:
         raise HTTPException(status_code=404, detail="Chat not found")
     return updated
 
 
 @app.delete("/api/chats/{chat_id}")
-async def delete_chat_session(chat_id: str):
-    success = await db.delete_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+async def delete_chat_session(chat_id: str, request: Request):
+    success = await db.delete_chat(chat_id, user_email=request.state.user_email)
     if not success:
         raise HTTPException(status_code=404, detail="Chat not found")
     return {"success": success}
@@ -270,24 +344,26 @@ async def delete_chat_session(chat_id: str):
 
 
 @app.get("/api/memories")
-async def list_memories():
-    memories = await db.get_all_memories(user_email=DEFAULT_USER_EMAIL)
+async def list_memories(request: Request):
+    memories = await db.get_all_memories(user_email=request.state.user_email)
     return {"memories": memories}
 
 
 @app.post("/api/memories")
-async def add_memory_item(payload: CreateMemoryRequest):
+async def add_memory_item(payload: CreateMemoryRequest, request: Request):
     memory = await db.add_memory(
         memory_text=payload.memory_text,
         category=payload.category or "user_fact",
-        user_email=DEFAULT_USER_EMAIL,
+        user_email=request.state.user_email,
     )
     return memory
 
 
 @app.delete("/api/memories/{memory_id}")
-async def remove_memory_item(memory_id: str):
-    success = await db.delete_memory(memory_id, user_email=DEFAULT_USER_EMAIL)
+async def remove_memory_item(memory_id: str, request: Request):
+    success = await db.delete_memory(
+        memory_id, user_email=request.state.user_email
+    )
     if not success:
         raise HTTPException(status_code=404, detail="Memory not found")
     return {"success": success}
@@ -297,11 +373,11 @@ async def remove_memory_item(memory_id: str):
 
 
 @app.get("/api/search")
-async def search_messages(q: str):
+async def search_messages(q: str, request: Request):
     if not q.strip():
         return {"results": []}
     results = await db.search_cross_chat_history(
-        query=q, user_email=DEFAULT_USER_EMAIL, limit=15
+        query=q, user_email=request.state.user_email, limit=15
     )
     return {"results": results}
 
@@ -310,8 +386,9 @@ async def search_messages(q: str):
 
 
 @app.post("/api/chat/stream")
-async def stream_chat(payload: ChatStreamRequest):
+async def stream_chat(payload: ChatStreamRequest, request: Request):
     """Real-time SSE streaming endpoint integrating Groq, Tavily, and Supabase memory."""
+    user_email = request.state.user_email
 
     async def generate_events():
         chat_id = payload.chat_id
@@ -327,19 +404,19 @@ async def stream_chat(payload: ChatStreamRequest):
             chat = await db.create_chat(
                 title=payload.message[:35] + ("..." if len(payload.message) > 35 else ""),
                 model=payload.model or DEFAULT_MODEL,
-                user_email=DEFAULT_USER_EMAIL,
+                user_email=user_email,
                 system_prompt=payload.system_prompt or "",
             )
             chat_id = chat["id"]
             yield f"data: {json.dumps({'type': 'chat_created', 'chat': chat})}\n\n"
         else:
-            existing_chat = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+            existing_chat = await db.get_chat(chat_id, user_email=user_email)
             if not existing_chat:
                 yield f"data: {json.dumps({'type': 'error', 'message': 'Chat not found.'})}\n\n"
                 return
             if payload.model and payload.model != existing_chat.get("model"):
                 await db.update_chat(
-                    chat_id, {"model": payload.model}, user_email=DEFAULT_USER_EMAIL
+                    chat_id, {"model": payload.model}, user_email=user_email
                 )
                 existing_chat["model"] = payload.model
 
@@ -361,7 +438,7 @@ async def stream_chat(payload: ChatStreamRequest):
             yield f"data: {json.dumps({'type': 'status', 'stage': 'memory', 'detail': 'Accessing Supabase cross-chat memory...'})}\n\n"
             mem_data = await retrieve_relevant_memory_context(
                 query=payload.message,
-                user_email=DEFAULT_USER_EMAIL,
+                user_email=user_email,
                 exclude_chat_id=chat_id if retry_message_id else None,
             )
             if mem_data["has_context"]:
@@ -429,7 +506,7 @@ async def stream_chat(payload: ChatStreamRequest):
         history_msgs = await db.get_messages(chat_id, limit=20)
         llm_messages: List[Dict[str, Any]] = []
 
-        chat_obj = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+        chat_obj = await db.get_chat(chat_id, user_email=user_email)
         custom_prompt = (
             payload.system_prompt
             if payload.system_prompt is not None
@@ -518,7 +595,7 @@ async def stream_chat(payload: ChatStreamRequest):
             await db.delete_message(
                 retry_message_id,
                 chat_id,
-                user_email=DEFAULT_USER_EMAIL,
+                user_email=user_email,
             )
 
         # 8. Background continuous learning: extract facts & insights into memories
@@ -527,13 +604,13 @@ async def stream_chat(payload: ChatStreamRequest):
                 user_message=payload.message,
                 assistant_message=completed_text,
                 chat_id=chat_id,
-                user_email=DEFAULT_USER_EMAIL,
+                user_email=user_email,
             )
         )
         task.add_done_callback(_report_background_task_error)
 
         # 9. Update chat title if first message
-        chat_obj = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
+        chat_obj = await db.get_chat(chat_id, user_email=user_email)
         chat_title = chat_obj.get("title", "New Conversation") if chat_obj else "New Conversation"
 
         yield f"data: {json.dumps({'type': 'done', 'chat_id': chat_id, 'message_id': saved_msg['id'], 'title': chat_title})}\n\n"

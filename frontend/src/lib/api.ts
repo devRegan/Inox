@@ -1,4 +1,5 @@
 import { Chat, ChatDetails, Memory, Message, ModelInfo } from "@/types";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
@@ -29,8 +30,17 @@ export async function apiFetch(
   init: RequestInit = {}
 ): Promise<Response> {
   const send = async (token: string) => {
+    const { data, error } = await getSupabaseBrowserClient().auth.getSession();
+    if (error) {
+      throw new Error(`Could not read Supabase auth session: ${error.message}`);
+    }
+    if (!data.session?.access_token) {
+      throw new Error("Sign in to access your Ionx workspace.");
+    }
+
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
+    headers.set("X-Supabase-Access-Token", data.session.access_token);
     return fetch(input, { ...init, headers });
   };
   let response = await send(await getSessionToken());

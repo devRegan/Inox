@@ -8,16 +8,6 @@ from config import TAVILY_API_KEY
 
 TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 
-# Common triggers that indicate real-time web search is valuable
-SEARCH_INTENT_PATTERNS = [
-    r"\b(latest|current|news|today|recent|now|update|updates|live|price|stock)\b",
-    r"\b(who is|who was|what is happening|what happened)\b",
-    r"\b(release date|roadmap|version|changelog|patch)\b",
-    r"\b(documentation|docs|api reference|github)\b",
-    r"\b(weather|score|match|election|crypto)\b",
-    r"\b(2025|2026)\b",
-]
-
 IMAGE_INTENT_PATTERNS = [
     r"\b(?:show|display|find|search for|give me|fetch|see)\b.{0,60}\b(?:images?|iamges?|pictures?|photos?|photographs?)\b",
     r"\b(?:images?|iamges?|pictures?|photos?|photographs?)\b.{0,60}\b(?:of|for|from|show)\b",
@@ -63,15 +53,8 @@ def requested_image_count(query: str) -> int:
 
 
 def should_trigger_search(query: str, manual_toggle: bool = False) -> bool:
-    """Decide whether to execute real-time web search."""
-    if manual_toggle or should_trigger_image_search(query):
-        return True
-
-    clean = query.strip().lower()
-    for pattern in SEARCH_INTENT_PATTERNS:
-        if re.search(pattern, clean, re.IGNORECASE):
-            return True
-    return False
+    """Run web search only when explicitly enabled by the user."""
+    return manual_toggle
 
 
 async def execute_tavily_search(

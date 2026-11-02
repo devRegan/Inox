@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { useRouter } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import ChatArea from "@/components/ChatArea";
 import SettingsModal from "@/components/SettingsModal";
+import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase";
 import {
   AccountProfile,
   AppTheme,
@@ -31,6 +34,9 @@ import {
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 
 export default function Home() {
+  const router = useRouter();
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [chats, setChats] = useState<Chat[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -38,7 +44,7 @@ export default function Home() {
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>("openai/gpt-oss-120b");
-  const [enableWebSearch, setEnableWebSearch] = useState<boolean>(true);
+  const [enableWebSearch, setEnableWebSearch] = useState<boolean>(false);
   const [enableMemory, setEnableMemory] = useState<boolean>(true);
   const [profile, setProfile] = useState<AccountProfile>({
     displayName: "Regan Dev",
@@ -71,6 +77,28 @@ export default function Home() {
   const currentChatIdRef = useRef<string | null>(null);
   const streamContentRef = useRef("");
   const streamFrameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      router.replace("/login");
+      return;
+    }
+
+    let active = true;
+    const { data: { subscription } } =
+      getSupabaseBrowserClient().auth.onAuthStateChange((_event, session) => {
+        if (!active) return;
+        const user = session?.user ?? null;
+        setAuthUser(user);
+        setAuthLoading(false);
+        if (!user) router.replace("/login");
+      });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [router]);
 
   const loadInitialData = useCallback(async () => {
     const [modelsResult, chatsResult, memoriesResult, supabaseResult] =
@@ -132,6 +160,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (authLoading || !authUser) return;
     let active = true;
     const timer = window.setTimeout(() => {
       if (active) void loadInitialData();
@@ -140,13 +169,34 @@ export default function Home() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [loadInitialData]);
+  }, [loadInitialData, authLoading, authUser]);
 
   useEffect(() => {
+    if (!authUser) return;
     let active = true;
     const timer = window.setTimeout(() => {
       try {
-        const savedProfile = localStorage.getItem("ionx-account-profile");
+        const metadata = authUser.user_metadata;
+        const metadataName =
+          typeof metadata.full_name === "string"
+            ? metadata.full_name
+            : typeof metadata.name === "string"
+              ? metadata.name
+              : "";
+        const defaultProfile: AccountProfile = {
+          displayName: metadataName || authUser.email?.split("@")[0] || "Your profile",
+          role: "",
+          company: "",
+          location: "",
+          bio: "",
+          website: "",
+          avatarDataUrl: "",
+        };
+        setProfile(defaultProfile);
+
+        const savedProfile = localStorage.getItem(
+          `ionx-account-profile-${authUser.id}`
+        );
         if (savedProfile) {
           const parsed = JSON.parse(savedProfile) as Partial<AccountProfile>;
           if (
@@ -156,20 +206,16 @@ export default function Home() {
             typeof parsed.location === "string" &&
             typeof parsed.bio === "string" &&
             typeof parsed.website === "string" &&
-            typeof parsed.avatarDataUrl === "string" &&
-            parsed.avatarDataUrl.length <= 3_000_000 &&
-            (parsed.avatarDataUrl === "" ||
-              /^data:image\/(?:png|jpeg|webp);base64,/.test(parsed.avatarDataUrl)) &&
             active
           ) {
             setProfile({
+              ...defaultProfile,
               displayName: parsed.displayName.slice(0, 48),
               role: parsed.role.slice(0, 80),
               company: parsed.company.slice(0, 80),
               location: parsed.location.slice(0, 80),
               bio: parsed.bio.slice(0, 280),
               website: parsed.website.slice(0, 200),
-              avatarDataUrl: parsed.avatarDataUrl,
             });
           }
         }
@@ -186,17 +232,125 @@ export default function Home() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [authUser]);
+
+  useEffect(() => {
+    if (!authUser) return;
+    let active = true;
+    void Promise.resolve(
+      getSupabaseBrowserClient()
+        .from("profiles")
+        .select("avatar_url")
+        .eq("auth_user_id", authUser.id)
+        .maybeSingle()
+    )
+      .then(({ data, error }) => {
+        if (error) {
+          console.warn("Could not load the Supabase profile photo:", error);
+          return;
+        }
+        if (active && typeof data?.avatar_url === "string") {
+          setProfile((current) => ({
+            ...current,
+            avatarDataUrl: data.avatar_url || current.avatarDataUrl,
+          }));
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn("Could not load the Supabase profile photo:", error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authUser]);
 
   const handleProfileChange = (nextProfile: AccountProfile): boolean => {
+    if (!authUser) return false;
     try {
-      localStorage.setItem("ionx-account-profile", JSON.stringify(nextProfile));
+      const { displayName, role, company, location, bio, website } = nextProfile;
+      localStorage.setItem(
+        `ionx-account-profile-${authUser.id}`,
+        JSON.stringify({ displayName, role, company, location, bio, website })
+      );
       setProfile(nextProfile);
       return true;
     } catch (error) {
       console.error("Could not save local account profile:", error);
       return false;
     }
+  };
+
+  const handleAvatarUpload = async (file: File): Promise<string> => {
+    if (!authUser) throw new Error("Sign in before changing your profile photo.");
+    const supabase = getSupabaseBrowserClient();
+    const photoPath = `${authUser.id}/avatar`;
+    const { error: uploadError } = await supabase.storage
+      .from("profile-photos")
+      .upload(photoPath, file, {
+        cacheControl: "0",
+        contentType: file.type,
+        upsert: true,
+      });
+    if (uploadError) {
+      throw new Error(`Could not upload profile photo: ${uploadError.message}`);
+    }
+
+    const photoUrl = `${supabase.storage
+      .from("profile-photos")
+      .getPublicUrl(photoPath).data.publicUrl}?updated=${Date.now()}`;
+    const { data, error } = await supabase
+      .from("profiles")
+      .update({ avatar_url: photoUrl })
+      .eq("auth_user_id", authUser.id)
+      .select("auth_user_id")
+      .maybeSingle();
+    if (error) {
+      throw new Error(`Could not save the profile photo: ${error.message}`);
+    }
+    if (!data) {
+      throw new Error("Your Supabase profile is missing. Run the updated Supabase.sql and try again.");
+    }
+
+    setProfile((current) => ({ ...current, avatarDataUrl: photoUrl }));
+    return photoUrl;
+  };
+
+  const handleAvatarRemove = async (): Promise<string> => {
+    if (!authUser) throw new Error("Sign in before changing your profile photo.");
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("profiles")
+      .update({ avatar_url: "" })
+      .eq("auth_user_id", authUser.id)
+      .select("auth_user_id")
+      .maybeSingle();
+    if (error) {
+      throw new Error(`Could not update your profile photo: ${error.message}`);
+    }
+    if (!data) {
+      throw new Error("Your Supabase profile is missing. Run the updated Supabase.sql and try again.");
+    }
+
+    setProfile((current) => ({ ...current, avatarDataUrl: "" }));
+    const { error: removeError } = await supabase.storage
+      .from("profile-photos")
+      .remove([`${authUser.id}/avatar`]);
+    if (removeError) {
+      console.error("Could not clean up reset profile photo:", removeError);
+      throw new Error(
+        `Profile photo was reset, but the old upload could not be deleted: ${removeError.message}`
+      );
+    }
+    return "";
+  };
+
+  const handleSignOut = async () => {
+    const { error } = await getSupabaseBrowserClient().auth.signOut();
+    if (error) {
+      console.error("Could not sign out:", error);
+      return;
+    }
+    router.replace("/login");
   };
 
   const handleThemeChange = (nextTheme: AppTheme): boolean => {
@@ -654,6 +808,17 @@ export default function Home() {
 
   const currentChat = chats.find((c) => c.id === currentChatId);
 
+  if (authLoading || !authUser) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-surface-container-lowest text-sm text-on-surface-variant">
+        <span className="material-symbols-outlined mr-2 animate-spin text-primary">
+          progress_activity
+        </span>
+        Checking your account...
+      </main>
+    );
+  }
+
   return (
     <div className="ionx-app-scale min-h-screen bg-surface-container-lowest text-on-surface relative flex flex-col font-body-md antialiased overflow-hidden">
       {/* Left Sidebar from Design.html */}
@@ -668,7 +833,9 @@ export default function Home() {
         onToggleArchive={handleToggleArchive}
         onExportChat={handleExportChat}
         onOpenSettings={() => setSettingsModalOpen(true)}
+        onSignOut={() => void handleSignOut()}
         profile={profile}
+        accountEmail={authUser.email || ""}
         isOpenMobile={mobileSidebarOpen}
         isOpenDesktop={desktopSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -677,6 +844,8 @@ export default function Home() {
 
       {/* Main Chat Workspace from Design.html */}
       <ChatArea
+        key={authUser.id}
+        accountId={authUser.id}
         currentChatId={currentChatId}
         currentChatTitle={currentChat?.title || ""}
         profileDisplayName={profile.displayName}
@@ -707,23 +876,27 @@ export default function Home() {
       />
 
       {/* Settings & Intelligence Hub Modal from Design.html */}
-      <SettingsModal
-        isOpen={settingsModalOpen}
-        onClose={() => setSettingsModalOpen(false)}
-        memories={memories}
-        onRefreshMemories={() => fetchMemories().then(setMemories)}
-        supabaseReady={supabaseReady}
-        onRefreshSupabaseStatus={async () => {
-          const res = await fetchSupabaseStatus();
-          setSupabaseReady(Boolean(res.ready));
-        }}
-        selectedModel={selectedModel}
-        profile={profile}
-        accountEmail="reganddev@gmail.com"
-        onProfileChange={handleProfileChange}
-        theme={theme}
-        onThemeChange={handleThemeChange}
-      />
+      {settingsModalOpen && (
+        <SettingsModal
+          isOpen={settingsModalOpen}
+          onClose={() => setSettingsModalOpen(false)}
+          memories={memories}
+          onRefreshMemories={() => fetchMemories().then(setMemories)}
+          supabaseReady={supabaseReady}
+          onRefreshSupabaseStatus={async () => {
+            const res = await fetchSupabaseStatus();
+            setSupabaseReady(Boolean(res.ready));
+          }}
+          selectedModel={selectedModel}
+          profile={profile}
+          accountEmail={authUser.email || ""}
+          onProfileChange={handleProfileChange}
+          onAvatarUpload={handleAvatarUpload}
+          onAvatarRemove={handleAvatarRemove}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+        />
+      )}
     </div>
   );
 }

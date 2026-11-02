@@ -10,9 +10,9 @@
 - **AI Models (Groq)**: `openai/gpt-oss-120b` (Flagship 120B reasoning), `qwen/qwen3.8-27b` (High-efficiency 27B), and `openai/gpt-oss-20b`.
 - **Image Understanding**: Attach PNG, JPEG, or WebP images up to 5 MB; image prompts use Groq's Qwen 3.8 27B vision model. The uploaded image is sent for analysis but is not stored in chat history.
 - **Live Web Intelligence**: Tavily Search API with autonomous query extraction, source citation cards, and clickable markdown links.
-- **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions for `reganddev@gmail.com`.
+- **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions.
 - **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, locally hosted Material Symbols, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
-- **Local Preferences**: Editable display name, profile photo, role, company/project, location, bio, website, and persistent dark/light theme preferences are stored in the current browser.
+- **Accounts**: Supabase email/password sign-in, with account profile photos and editable workspace preferences.
 - **Branding**: Ionx identity icon (`frontend/public/icons/Ionx.png`).
 
 ---
@@ -74,6 +74,15 @@ cd frontend
 npm run dev
 ```
 
+When using `./run.sh`, the frontend automatically receives the public Supabase URL and publishable key from the root `.env`. For manual frontend startup, create `frontend/.env.local` with:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+```
+
+Use the project's publishable key only. Never put a Supabase secret/service-role key in a `NEXT_PUBLIC_*` variable.
+
 ---
 
 ## 🗄️ Supabase PostgreSQL Setup
@@ -84,14 +93,24 @@ To upload it to your Supabase project:
 1. Open the [Supabase SQL Editor](https://supabase.com/dashboard/project/laiggaadvvyryzutyton/sql).
 2. Copy the complete, updated contents of `Supabase.sql`.
 3. Paste into the SQL editor and click **RUN**.
-4. The tables (`chats`, `messages`, `memories`, `profiles`), full-text search indexes, triggers, and RPC procedures will be created.
-5. In the Ionx frontend, click **Supabase Cloud** in the sidebar and click **Verify** to confirm synchronization.
+4. The tables (`chats`, `messages`, `memories`, `profiles`), account-profile trigger, profile-photo bucket and access policies, full-text search indexes, and RPC procedures will be created.
+5. In the Ionx frontend, open **Workspace settings → Database** and click **Verify** to confirm synchronization.
 
 > **Note**: If you run Ionx before executing `Supabase.sql`, the app automatically uses an immediate local fallback store so you can chat without interruptions. Once you execute `Supabase.sql`, cloud storage activates automatically.
+
+### Enable sign-in providers
+
+1. In Supabase, open **Authentication → Providers** and enable **Email**. Choose whether new email/password accounts must confirm their email.
+2. In Supabase **Authentication → URL Configuration**, set the site URL and allow `http://localhost:3000/` (and your deployed app URL when applicable) as redirect URLs for email confirmation links.
+3. Restart the frontend after adding environment variables. Users can sign in or create an account at `/login`.
+
+Users can upload or reset their profile photo in **Workspace settings → Profile**; uploaded images are stored in the public `profile-photos` bucket, while upload, replacement, and deletion are limited to the signed-in user's folder. Profile details other than the photo remain local to that browser and account.
 
 The backend requires `SUPABASE_SECRET_KEY` (the Supabase service-role/secret key) to use the restricted cloud tables. Keep it only in the backend/root `.env`; never put it in `frontend/.env.local` or a `NEXT_PUBLIC_*` variable. The publishable key alone cannot read or write this private data. The backend listens on `127.0.0.1` and the updated SQL policies restrict authenticated database access to the matching account.
 
 The updated `Supabase.sql` is safe to rerun. It replaces the old unrestricted policies, so run the entire script in the Supabase SQL Editor to apply the security and index changes.
+
+The backend verifies each Supabase access token and scopes chat, memory, and search data to the verified account email.
 
 ---
 
@@ -108,12 +127,12 @@ Ionx gets smarter the more you use it:
 ## 🌐 Real-Time Web Search
 
 - Toggle **Web Search** on/off in the header.
-- When enabled (or when your question mentions real-time topics or dates), Ionx searches the web via Tavily, returns live citations, and incorporates the latest facts directly into its response.
-- When a prompt asks to see images (for example, “show me an image of the latest Apple device”), Ionx automatically requests image results from Tavily and displays available images inline with the answer. No extra image-search control is needed.
+- When enabled from **Composer tools → Web search**, Ionx searches the web via Tavily, returns live citations, and incorporates the latest facts directly into its response. Web search is off by default and never runs automatically.
+- When Web search is enabled, image requests (for example, “show me an image of the latest Apple device”) include available image results from Tavily inline with the answer.
 
 ## 🖼️ Image Analysis & Workspace Preferences
 
 - Attach a PNG, JPEG, or WebP image from the chat composer (maximum 5 MB) and ask a question about it. Ionx routes image prompts to Groq's vision-capable `qwen/qwen3.8-27b` model.
 - The image is transmitted to Groq for inference but is not retained in the database; chat history stores the prompt and uploaded filename only. Image attachments cannot be regenerated after leaving the current page; attach the image again to analyze it.
-- Open **Workspace settings → Profile** to edit the local display name, avatar, role, company/project, location, bio, and website. The configured account email is read-only.
+- Open **Workspace settings → Profile** to edit the local display name, role, company/project, location, bio, and website, and upload or reset the Supabase profile photo. The signed-in account email is read-only.
 - Open **Workspace settings → Appearance** to select dark or light mode. Profile details and theme preferences are stored in the current browser and are not synced to Supabase.

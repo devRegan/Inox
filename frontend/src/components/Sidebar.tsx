@@ -16,7 +16,9 @@ interface SidebarProps {
   onToggleArchive: (chatId: string, currentArchived: boolean) => void;
   onExportChat: (chatId: string) => void;
   onOpenSettings: () => void;
+  onSignOut: () => void;
   profile: AccountProfile;
+  accountEmail: string;
   isOpenMobile: boolean;
   isOpenDesktop: boolean;
   onCloseMobile: () => void;
@@ -34,7 +36,9 @@ export default function Sidebar({
   onToggleArchive,
   onExportChat,
   onOpenSettings,
+  onSignOut,
   profile,
+  accountEmail,
   isOpenMobile,
   isOpenDesktop,
   onCloseMobile,
@@ -388,19 +392,34 @@ export default function Sidebar({
                 <span className="text-xs font-semibold text-on-surface truncate">
                   {profile.displayName || "Your profile"}
                 </span>
+                <span className="truncate text-[10px] text-outline">
+                  {accountEmail}
+                </span>
               </div>
             </div>
 
-            <button
-              onClick={onOpenSettings}
-              aria-label="Workspace settings"
-              className="flex items-center justify-center w-7 h-7 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer shrink-0"
-              title="Workspace settings"
-            >
-              <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
-                settings
-              </span>
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                onClick={onOpenSettings}
+                aria-label="Workspace settings"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
+                title="Workspace settings"
+              >
+                <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
+                  settings
+                </span>
+              </button>
+              <button
+                onClick={onSignOut}
+                aria-label="Sign out"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
+                title="Sign out"
+              >
+                <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
+                  logout
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </aside>
