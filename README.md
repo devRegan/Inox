@@ -1,6 +1,6 @@
 # Ionx AI Platform (NexusAI Workspace)
 
-**Ionx** is a full-stack, dark-mode cognitive AI workspace inspired by the Stitch design project. It combines ultra-fast reasoning powered by Groq, real-time web intelligence via Tavily, and persistent cross-chat memory powered by Supabase (PostgreSQL).
+**Ionx** is a full-stack AI workspace with dark and light themes. It combines Groq inference, real-time web intelligence via Tavily, image understanding, and persistent cross-chat memory powered by Supabase (PostgreSQL).
 
 ---
 
@@ -8,9 +8,11 @@
 
 - **AI Backend**: Python (FastAPI), Server-Sent Events (SSE) token streaming.
 - **AI Models (Groq)**: `openai/gpt-oss-120b` (Flagship 120B reasoning), `qwen/qwen3.8-27b` (High-efficiency 27B), and `openai/gpt-oss-20b`.
+- **Image Understanding**: Attach PNG, JPEG, or WebP images up to 5 MB; image prompts use Groq's Qwen 3.8 27B vision model. The uploaded image is sent for analysis but is not stored in chat history.
 - **Live Web Intelligence**: Tavily Search API with autonomous query extraction, source citation cards, and clickable markdown links.
 - **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions for `reganddev@gmail.com`.
 - **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, locally hosted Material Symbols, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
+- **Local Preferences**: Editable display name, profile photo, role, company/project, location, bio, website, and persistent dark/light theme preferences are stored in the current browser.
 - **Branding**: Ionx identity icon (`frontend/public/icons/Ionx.png`).
 
 ---
@@ -108,3 +110,10 @@ Ionx gets smarter the more you use it:
 - Toggle **Web Search** on/off in the header.
 - When enabled (or when your question mentions real-time topics or dates), Ionx searches the web via Tavily, returns live citations, and incorporates the latest facts directly into its response.
 - When a prompt asks to see images (for example, “show me an image of the latest Apple device”), Ionx automatically requests image results from Tavily and displays available images inline with the answer. No extra image-search control is needed.
+
+## 🖼️ Image Analysis & Workspace Preferences
+
+- Attach a PNG, JPEG, or WebP image from the chat composer (maximum 5 MB) and ask a question about it. Ionx routes image prompts to Groq's vision-capable `qwen/qwen3.8-27b` model.
+- The image is transmitted to Groq for inference but is not retained in the database; chat history stores the prompt and uploaded filename only. Image attachments cannot be regenerated after leaving the current page; attach the image again to analyze it.
+- Open **Workspace settings → Profile** to edit the local display name, avatar, role, company/project, location, bio, and website. The configured account email is read-only.
+- Open **Workspace settings → Appearance** to select dark or light mode. Profile details and theme preferences are stored in the current browser and are not synced to Supabase.

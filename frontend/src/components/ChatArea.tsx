@@ -3,12 +3,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import LocalIcon from "@/components/LocalIcon";
-import { Message, ModelInfo, SourceCitation, StreamStatus } from "@/types";
+import { Message, ModelInfo, ResponsePreferences, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
 
 interface ChatAreaProps {
   currentChatId: string | null;
   currentChatTitle: string;
+  profileDisplayName: string;
+  profileAvatarDataUrl: string;
+  chatSystemPrompt: string;
+  onSaveChatSystemPrompt: (prompt: string) => Promise<void>;
   isSidebarOpen: boolean;
   onToggleDesktopSidebar: () => void;
   messages: Message[];
@@ -22,7 +26,13 @@ interface ChatAreaProps {
   memoryEnabled: boolean;
   onToggleWebSearch: () => void;
   onToggleMemory: () => void;
-  onSendMessage: (text: string, retryMessageId?: string) => void;
+  onSendMessage: (
+    text: string,
+    retryMessageId?: string,
+    responsePreferences?: ResponsePreferences,
+    imageAttachment?: { dataUrl: string; name: string }
+  ) => void;
+  onNewChat: () => void;
   onOpenMobileSidebar: () => void;
   isStreaming: boolean;
   streamStatus: StreamStatus;
@@ -31,9 +41,34 @@ interface ChatAreaProps {
   onStopStreaming: () => void;
 }
 
+interface PromptTemplate {
+  name: string;
+  prompt: string;
+  custom?: boolean;
+}
+
+const PROMPT_TEMPLATES: PromptTemplate[] = [
+  {
+    name: "Explain a concept",
+    prompt: "Explain this concept clearly, using a simple example:",
+  },
+  {
+    name: "Review code",
+    prompt: "Review the following code for bugs, edge cases, and improvements:",
+  },
+  {
+    name: "Summarize",
+    prompt: "Summarize the following into the key takeaways:",
+  },
+];
+
 export default function ChatArea({
   currentChatId,
   currentChatTitle,
+  profileDisplayName,
+  profileAvatarDataUrl,
+  chatSystemPrompt,
+  onSaveChatSystemPrompt,
   isSidebarOpen,
   onToggleDesktopSidebar,
   messages,
@@ -48,6 +83,7 @@ export default function ChatArea({
   onToggleWebSearch,
   onToggleMemory,
   onSendMessage,
+  onNewChat,
   onOpenMobileSidebar,
   isStreaming,
   streamStatus,
@@ -56,12 +92,143 @@ export default function ChatArea({
   onStopStreaming,
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState("");
+  const [imageAttachment, setImageAttachment] = useState<{ dataUrl: string; name: string } | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
+  const [tone, setTone] = useState<ResponsePreferences["tone"]>("balanced");
+  const [responseLength, setResponseLength] =
+    useState<ResponsePreferences["length"]>("balanced");
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [promptTemplates, setPromptTemplates] = useState(PROMPT_TEMPLATES);
+  const [newTemplateName, setNewTemplateName] = useState("");
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [savingInstructions, setSavingInstructions] = useState(false);
+  const [instructionSaveError, setInstructionSaveError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const conversationRiverRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const instructionsRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      try {
+        const stored = JSON.parse(
+          localStorage.getItem("ionx-prompt-templates") || "[]"
+        ) as unknown;
+        if (
+          active &&
+          Array.isArray(stored) &&
+          stored.every(
+            (item): item is PromptTemplate =>
+              typeof item === "object" &&
+              item !== null &&
+              "name" in item &&
+              typeof item.name === "string" &&
+              "prompt" in item &&
+              typeof item.prompt === "string"
+          )
+        ) {
+          setPromptTemplates([
+            ...PROMPT_TEMPLATES,
+            ...stored.filter((item) => item.custom),
+          ]);
+        }
+      } catch (error) {
+        console.warn("Could not load saved prompt templates:", error);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const setDraftText = (value: string) => {
+    setInputText(value);
+    try {
+      const drafts = JSON.parse(
+        localStorage.getItem("ionx-chat-drafts") || "{}"
+      ) as Record<string, string>;
+      const key = currentChatId || "new-chat";
+      if (value) drafts[key] = value;
+      else delete drafts[key];
+      localStorage.setItem("ionx-chat-drafts", JSON.stringify(drafts));
+    } catch (error) {
+      console.warn("Could not save chat draft:", error);
+    }
+  };
+
+  const handleImageSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const supportedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!supportedTypes.includes(file.type)) {
+      setImageError("Choose a PNG, JPEG, or WebP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImageError("Images must be 5 MB or smaller.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        setImageError("Could not read the selected image.");
+        return;
+      }
+      setImageAttachment({ dataUrl: reader.result, name: file.name });
+      setImageError(null);
+    };
+    reader.onerror = () => {
+      console.error("Could not read image attachment:", reader.error);
+      setImageError("Could not read the selected image.");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      let restoredDraft = "";
+      try {
+        const drafts = JSON.parse(
+          localStorage.getItem("ionx-chat-drafts") || "{}"
+        ) as Record<string, string>;
+        restoredDraft = drafts[currentChatId || "new-chat"] || "";
+      } catch (error) {
+        console.warn("Could not restore chat draft:", error);
+      }
+      setInputText(restoredDraft);
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [currentChatId]);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('[role="dialog"]')) return;
+      if (!(event.metaKey || event.ctrlKey)) return;
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        onNewChat();
+      } else if (event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        textareaRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [onNewChat]);
 
   useEffect(() => {
     const conversation = conversationRiverRef.current;
@@ -84,7 +251,7 @@ export default function ChatArea({
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInputText(e.target.value);
+    setDraftText(e.target.value);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
       textareaRef.current.style.height = `${Math.min(
@@ -96,10 +263,17 @@ export default function ChatArea({
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputText.trim() || isStreaming) return;
+    if ((!inputText.trim() && !imageAttachment) || isStreaming) return;
     shouldAutoScrollRef.current = true;
-    onSendMessage(inputText.trim());
-    setInputText("");
+    onSendMessage(
+      inputText.trim() || "Please analyze this image.",
+      undefined,
+      { tone, length: responseLength },
+      imageAttachment || undefined
+    );
+    setDraftText("");
+    setImageAttachment(null);
+    setImageError(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -116,6 +290,52 @@ export default function ChatArea({
     navigator.clipboard.writeText(content);
     setCopiedMsgId(msgId);
     setTimeout(() => setCopiedMsgId(null), 2000);
+  };
+
+  const handleSaveInstructions = async () => {
+    if (!instructionsRef.current) return;
+    setSavingInstructions(true);
+    setInstructionSaveError(null);
+    try {
+      await onSaveChatSystemPrompt(instructionsRef.current.value);
+      setInstructionsOpen(false);
+    } catch (error) {
+      console.error("Could not save chat instructions:", error);
+      setInstructionSaveError("Could not save instructions. Please try again.");
+    } finally {
+      setSavingInstructions(false);
+    }
+  };
+
+  const handleSavePromptTemplate = () => {
+    const name = newTemplateName.trim();
+    const prompt = inputText.trim();
+    if (!name || !prompt) return;
+    const template: PromptTemplate = { name, prompt, custom: true };
+    const updated = [...promptTemplates.filter((item) => item.custom), template];
+    try {
+      localStorage.setItem("ionx-prompt-templates", JSON.stringify(updated));
+      setPromptTemplates([...PROMPT_TEMPLATES, ...updated]);
+      setNewTemplateName("");
+      setTemplateError(null);
+    } catch (error) {
+      console.error("Could not save prompt template:", error);
+      setTemplateError("Could not save this prompt on your device.");
+    }
+  };
+
+  const handleDeletePromptTemplate = (name: string) => {
+    const updated = promptTemplates.filter(
+      (item) => item.custom && item.name !== name
+    );
+    try {
+      localStorage.setItem("ionx-prompt-templates", JSON.stringify(updated));
+      setPromptTemplates([...PROMPT_TEMPLATES, ...updated]);
+      setTemplateError(null);
+    } catch (error) {
+      console.error("Could not remove prompt template:", error);
+      setTemplateError("Could not remove this prompt from your device.");
+    }
   };
 
   const activeModelObj = models.find((m) => m.id === selectedModel) || {
@@ -201,11 +421,16 @@ export default function ChatArea({
           ) : (
             messages.map((msg, index) => {
               if (msg.role === "user") {
+                const attachedImageName = msg.imageName ||
+                  msg.content.match(/\[Image attached: ([^\]]+)\]/)?.[1];
+                const visibleUserContent = msg.content
+                  .replace(/\n\n\[Image attached: [^\]]+\]$/, "")
+                  .trim();
                 return (
                   <div key={msg.id} className="group flex flex-col items-end w-full gap-1">
                     <div className="flex items-center mb-0.5">
                       <button
-                        onClick={() => setInputText(msg.content)}
+                        onClick={() => setDraftText(visibleUserContent)}
                         className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-on-surface-variant hover:text-on-surface rounded-md hover:bg-surface-container-high cursor-pointer"
                         title="Edit message"
                       >
@@ -213,13 +438,43 @@ export default function ChatArea({
                       </button>
                     </div>
                     <div className="flex items-start gap-2.5 max-w-2xl">
-                      <div className="bg-zinc-800/80 border border-white/10 text-on-surface p-3.5 rounded-lg shadow-sm leading-relaxed text-sm font-body-md backdrop-blur-sm">
-                        {msg.content}
+                      <div className="max-w-full rounded-lg border border-white/10 bg-surface-container-high p-3.5 text-sm leading-relaxed text-on-surface shadow-sm">
+                        {msg.imagePreview && (
+                          <Image
+                            src={msg.imagePreview}
+                            alt={`Attached image: ${attachedImageName || "image"}`}
+                            width={320}
+                            height={240}
+                            unoptimized
+                            className="mb-2 max-h-60 w-auto max-w-full rounded-md object-contain"
+                          />
+                        )}
+                        {attachedImageName && !msg.imagePreview && (
+                          <p className="mb-2 flex items-center gap-1.5 text-xs text-on-surface-variant">
+                            <span className="material-symbols-outlined text-[15px]">image</span>
+                            {attachedImageName}
+                          </p>
+                        )}
+                        {visibleUserContent}
                       </div>
-                      {/* Single Clean Regan Dev Monogram Avatar */}
-                      <div className="w-7 h-7 rounded-md bg-surface-container-high border border-white/10 flex items-center justify-center text-primary font-bold text-xs shrink-0 shadow-sm mt-0.5 select-none">
-                        R
-                      </div>
+                      {profileAvatarDataUrl ? (
+                        <Image
+                          src={profileAvatarDataUrl}
+                          alt=""
+                          title={profileDisplayName}
+                          width={28}
+                          height={28}
+                          unoptimized
+                          className="mt-0.5 h-7 w-7 shrink-0 rounded-md border border-white/10 object-cover shadow-sm"
+                        />
+                      ) : (
+                        <div
+                          title={profileDisplayName}
+                          className="mt-0.5 flex h-7 w-7 shrink-0 select-none items-center justify-center rounded-md border border-white/10 bg-surface-container-high text-xs font-bold text-primary shadow-sm"
+                        >
+                          {(profileDisplayName.trim()[0] || "U").toUpperCase()}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -290,14 +545,26 @@ export default function ChatArea({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {msg.sources.filter((source) => source.kind !== "image").map((s, idx) => (
                           <a
-                            key={idx}
+                            key={`${s.url}-${idx}`}
                             href={s.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-2 rounded-md bg-surface-container hover:bg-surface-container-high border border-white/5 text-xs text-on-surface flex items-center justify-between group transition-colors"
+                            className="flex items-start justify-between gap-3 rounded-md border border-white/5 bg-surface-container p-2.5 text-xs text-on-surface hover:bg-surface-container-high"
                           >
-                            <span className="truncate pr-2 font-body-sm text-xs">{s.title}</span>
-                            <span className="material-symbols-outlined !text-white bg-transparent text-[12px] shrink-0">
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium">{s.title}</span>
+                              {s.snippet && (
+                                <span className="mt-1 line-clamp-2 block text-[10px] leading-4 text-on-surface-variant">
+                                  {s.snippet}
+                                </span>
+                              )}
+                              {typeof s.score === "number" && Number.isFinite(s.score) && (
+                                <span className="mt-1 block text-[10px] text-secondary">
+                                  Relevance: {Math.round(Math.max(0, Math.min(1, s.score)) * 100)}%
+                                </span>
+                              )}
+                            </span>
+                            <span aria-hidden="true" className="material-symbols-outlined shrink-0 text-[12px]">
                               open_in_new
                             </span>
                           </a>
@@ -323,12 +590,15 @@ export default function ChatArea({
                       </span>
                       <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
                     </button>
-                    {index === messages.length - 1 && messages[index - 1]?.role === "user" && (
+                    {index === messages.length - 1 &&
+                      messages[index - 1]?.role === "user" &&
+                      !messages[index - 1]?.content.includes("[Image attached:") && (
                       <button
+                        disabled={isStreaming}
                         onClick={() => {
                           const previous = messages[index - 1];
                           if (previous?.role === "user") {
-                            onSendMessage(previous.content, msg.id);
+                            onSendMessage(previous.content, msg.id, { tone, length: responseLength });
                           }
                         }}
                         className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
@@ -337,6 +607,44 @@ export default function ChatArea({
                         <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">refresh</span>
                         <span>Retry</span>
                       </button>
+                    )}
+                    {index === messages.length - 1 && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isStreaming}
+                          onClick={() =>
+                            onSendMessage(
+                              "Continue your previous response from where it stopped. Avoid repeating content already given.",
+                              undefined,
+                              { tone, length: responseLength }
+                            )
+                          }
+                          className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
+                          title="Continue this conversation"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">more_horiz</span>
+                          <span>Continue</span>
+                        </button>
+                        {messages.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={isStreaming}
+                            onClick={() =>
+                              onSendMessage(
+                                "Summarize the conversation so far with the main decisions, facts, and next steps.",
+                                undefined,
+                                { tone: "balanced", length: "concise" }
+                              )
+                            }
+                            className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
+                            title="Summarize the recent conversation"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">summarize</span>
+                            <span>Summarize</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -422,6 +730,42 @@ export default function ChatArea({
               className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
               style={{ borderRadius: "8px" }}
             >
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                aria-label="Choose image to analyze"
+                onChange={handleImageSelection}
+              />
+              {imageAttachment && (
+                <div className="absolute bottom-full left-0 mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-surface-container-high p-2 shadow-xl">
+                  <Image
+                    src={imageAttachment.dataUrl}
+                    alt={`Preview of ${imageAttachment.name}`}
+                    width={48}
+                    height={48}
+                    unoptimized
+                    className="h-12 w-12 rounded-md object-cover"
+                  />
+                  <div className="max-w-44">
+                    <span className="block truncate text-xs text-on-surface">
+                      {imageAttachment.name}
+                    </span>
+                    <span className="block text-[10px] text-on-surface-variant">
+                      Analyzed with Groq vision; image is not stored.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Remove image"
+                    onClick={() => setImageAttachment(null)}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">close</span>
+                  </button>
+                </div>
+              )}
               {toolsMenuOpen && (
                 <>
                   <button
@@ -433,7 +777,7 @@ export default function ChatArea({
                       setModelDropdownOpen(false);
                     }}
                   />
-                  <div className="absolute bottom-full left-0 z-50 mb-2 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
+                  <div className="absolute bottom-full left-0 z-50 mb-2 max-h-[75vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
                     <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-outline">
                       Composer tools
                     </div>
@@ -499,6 +843,160 @@ export default function ChatArea({
                         </span>
                       </button>
                     </div>
+                    <div className="border-t border-white/5 p-2">
+                      <button
+                        type="button"
+                        aria-expanded={templatesOpen}
+                        onClick={() => setTemplatesOpen((open) => !open)}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">edit_note</span>
+                        <span className="flex-1 text-xs font-medium">Prompt starters</span>
+                        <span className="material-symbols-outlined text-[15px]">
+                          {templatesOpen ? "expand_less" : "expand_more"}
+                        </span>
+                      </button>
+                      {templatesOpen && (
+                        <div className="mt-1 space-y-0.5">
+                          {promptTemplates.map((template) => (
+                            <div key={template.name} className="flex items-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDraftText(template.prompt);
+                                  textareaRef.current?.focus();
+                                  setToolsMenuOpen(false);
+                                }}
+                                className="min-w-0 flex-1 truncate rounded-md px-3 py-2 text-left text-xs text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
+                              >
+                                {template.name}
+                              </button>
+                              {template.custom && (
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${template.name} prompt`}
+                                  onClick={() => handleDeletePromptTemplate(template.name)}
+                                  className="rounded p-1 text-outline hover:bg-surface-bright hover:text-error"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]">
+                                    delete
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          <div className="mt-2 space-y-1.5 border-t border-white/5 px-2 pt-2">
+                            <label className="block text-[10px] text-outline" htmlFor="prompt-template-name">
+                              Save current draft as a prompt
+                            </label>
+                            <div className="flex gap-1.5">
+                              <input
+                                id="prompt-template-name"
+                                value={newTemplateName}
+                                onChange={(event) => setNewTemplateName(event.target.value)}
+                                maxLength={60}
+                                placeholder="Prompt name"
+                                className="min-w-0 flex-1 rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleSavePromptTemplate}
+                                disabled={!newTemplateName.trim() || !inputText.trim()}
+                                className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-on-primary disabled:opacity-40"
+                              >
+                                Save
+                              </button>
+                            </div>
+                            {templateError && (
+                              <p role="alert" className="text-[10px] text-error">
+                                {templateError}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 border-t border-white/5 px-3 py-2.5">
+                      <label className="space-y-1 text-[10px] text-outline">
+                        Tone
+                        <select
+                          value={tone}
+                          onChange={(event) =>
+                            setTone(event.target.value as ResponsePreferences["tone"])
+                          }
+                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface"
+                        >
+                          <option value="balanced">Balanced</option>
+                          <option value="professional">Professional</option>
+                          <option value="casual">Casual</option>
+                          <option value="explanatory">Explanatory</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-[10px] text-outline">
+                        Answer length
+                        <select
+                          value={responseLength}
+                          onChange={(event) =>
+                            setResponseLength(event.target.value as ResponsePreferences["length"])
+                          }
+                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface"
+                        >
+                          <option value="concise">Concise</option>
+                          <option value="balanced">Balanced</option>
+                          <option value="detailed">Detailed</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="border-t border-white/5 p-2">
+                      <button
+                        type="button"
+                        disabled={!currentChatId}
+                        aria-expanded={instructionsOpen}
+                        onClick={() => {
+                          setInstructionsOpen((open) => !open);
+                          setInstructionSaveError(null);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">rule</span>
+                        <span className="flex-1 text-xs font-medium">Chat instructions</span>
+                        <span className="material-symbols-outlined text-[15px]">
+                          {instructionsOpen ? "expand_less" : "expand_more"}
+                        </span>
+                      </button>
+                      {!currentChatId && (
+                        <p className="px-2 text-[10px] text-outline">
+                          Start a conversation to add chat-specific instructions.
+                        </p>
+                      )}
+                      {instructionsOpen && currentChatId && (
+                        <div className="space-y-2 px-2 pb-2">
+                          <textarea
+                            key={currentChatId}
+                            ref={instructionsRef}
+                            defaultValue={chatSystemPrompt}
+                            maxLength={12000}
+                            rows={4}
+                            aria-label="Custom instructions for this chat"
+                            placeholder="Tell Ionx how to respond in this conversation..."
+                            className="w-full resize-y rounded-md border border-white/10 bg-surface-container px-2.5 py-2 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                          />
+                          {instructionSaveError && (
+                            <p role="alert" className="text-[11px] text-error">
+                              {instructionSaveError}
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleSaveInstructions}
+                            disabled={savingInstructions}
+                            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-fixed-dim disabled:cursor-wait disabled:opacity-50"
+                          >
+                            {savingInstructions ? "Saving..." : "Save instructions"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     <div className="border-t border-white/5 p-1">
                       <button
                         type="button"
@@ -561,6 +1059,16 @@ export default function ChatArea({
 
               <button
                 type="button"
+                aria-label="Attach image for analysis"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={Boolean(imageAttachment) || isStreaming}
+                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
+                title="Attach an image (PNG, JPEG, WebP; up to 5 MB)"
+              >
+                <span className="material-symbols-outlined text-[17px]">image</span>
+              </button>
+              <button
+                type="button"
                 aria-label={toolsMenuOpen ? "Close composer tools" : "Open composer tools"}
                 aria-expanded={toolsMenuOpen}
                 onClick={() => {
@@ -568,7 +1076,7 @@ export default function ChatArea({
                   setModelDropdownOpen(false);
                 }}
                 className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-transparent text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
-                title="Search, memory, and model options"
+                title="Tools, prompt starters, response style, and model options"
               >
                 <LocalIcon
                   icon={toolsMenuOpen ? "x" : "plus"}
@@ -583,6 +1091,8 @@ export default function ChatArea({
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask anything or synthesize code..."
+                aria-keyshortcuts="Enter Shift+Enter Control+K Meta+K Control+Alt+Shift+N Meta+Alt+Shift+N"
+                title="Enter to send · Shift+Enter for a new line · Ctrl/Cmd+K to focus · Ctrl/Cmd+Alt+Shift+N for new chat"
                 className="min-h-[30px] w-full resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm text-on-surface placeholder:text-outline focus:outline-none max-h-36"
               />
 
@@ -600,7 +1110,7 @@ export default function ChatArea({
               ) : (
                 <button
                   type="submit"
-                  disabled={!inputText.trim()}
+                  disabled={!inputText.trim() && !imageAttachment}
                   className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
                   title="Send message"
                 >
@@ -610,6 +1120,11 @@ export default function ChatArea({
                 </button>
               )}
             </form>
+            {imageError && (
+              <p role="alert" className="px-2 pt-1 text-xs text-error">
+                {imageError}
+              </p>
+            )}
 
           </div>
         </div>

@@ -4,7 +4,18 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import ChatArea from "@/components/ChatArea";
 import SettingsModal from "@/components/SettingsModal";
-import { Chat, Memory, Message, ModelInfo, SourceCitation, StreamEvent, StreamStatus } from "@/types";
+import {
+  AccountProfile,
+  AppTheme,
+  Chat,
+  Memory,
+  Message,
+  ModelInfo,
+  ResponsePreferences,
+  SourceCitation,
+  StreamEvent,
+  StreamStatus,
+} from "@/types";
 import {
   deleteChat,
   apiFetch,
@@ -29,6 +40,16 @@ export default function Home() {
   const [selectedModel, setSelectedModel] = useState<string>("openai/gpt-oss-120b");
   const [enableWebSearch, setEnableWebSearch] = useState<boolean>(true);
   const [enableMemory, setEnableMemory] = useState<boolean>(true);
+  const [profile, setProfile] = useState<AccountProfile>({
+    displayName: "Regan Dev",
+    role: "",
+    company: "",
+    location: "",
+    bio: "",
+    website: "",
+    avatarDataUrl: "",
+  });
+  const [theme, setTheme] = useState<AppTheme>("dark");
 
   // Cross-chat memory & Supabase status
   const [memories, setMemories] = useState<Memory[]>([]);
@@ -121,6 +142,75 @@ export default function Home() {
     };
   }, [loadInitialData]);
 
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      try {
+        const savedProfile = localStorage.getItem("ionx-account-profile");
+        if (savedProfile) {
+          const parsed = JSON.parse(savedProfile) as Partial<AccountProfile>;
+          if (
+            typeof parsed.displayName === "string" &&
+            typeof parsed.role === "string" &&
+            typeof parsed.company === "string" &&
+            typeof parsed.location === "string" &&
+            typeof parsed.bio === "string" &&
+            typeof parsed.website === "string" &&
+            typeof parsed.avatarDataUrl === "string" &&
+            parsed.avatarDataUrl.length <= 3_000_000 &&
+            (parsed.avatarDataUrl === "" ||
+              /^data:image\/(?:png|jpeg|webp);base64,/.test(parsed.avatarDataUrl)) &&
+            active
+          ) {
+            setProfile({
+              displayName: parsed.displayName.slice(0, 48),
+              role: parsed.role.slice(0, 80),
+              company: parsed.company.slice(0, 80),
+              location: parsed.location.slice(0, 80),
+              bio: parsed.bio.slice(0, 280),
+              website: parsed.website.slice(0, 200),
+              avatarDataUrl: parsed.avatarDataUrl,
+            });
+          }
+        }
+        const storedTheme = localStorage.getItem("ionx-theme");
+        if (active && (storedTheme === "light" || storedTheme === "dark")) {
+          setTheme(storedTheme);
+          document.documentElement.classList.toggle("theme-light", storedTheme === "light");
+        }
+      } catch (error) {
+        console.error("Could not load local account preferences:", error);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const handleProfileChange = (nextProfile: AccountProfile): boolean => {
+    try {
+      localStorage.setItem("ionx-account-profile", JSON.stringify(nextProfile));
+      setProfile(nextProfile);
+      return true;
+    } catch (error) {
+      console.error("Could not save local account profile:", error);
+      return false;
+    }
+  };
+
+  const handleThemeChange = (nextTheme: AppTheme): boolean => {
+    try {
+      localStorage.setItem("ionx-theme", nextTheme);
+      document.documentElement.classList.toggle("theme-light", nextTheme === "light");
+      setTheme(nextTheme);
+      return true;
+    } catch (error) {
+      console.error("Could not save theme preference:", error);
+      return false;
+    }
+  };
+
   const handleSelectChat = async (chatId: string) => {
     if (isStreaming) return;
     currentChatIdRef.current = chatId;
@@ -180,6 +270,55 @@ export default function Home() {
     }
   };
 
+  const handleExportChat = async (chatId: string) => {
+    try {
+      const detail = await fetchChatDetails(chatId);
+      let allMessages = detail.messages;
+      let hasMore = detail.has_more;
+      while (hasMore && allMessages.length > 0) {
+        const older = await fetchOlderMessages(chatId, allMessages[0].created_at);
+        allMessages = [...older.messages, ...allMessages];
+        hasMore = older.has_more;
+      }
+
+      const body = [
+        `# ${detail.chat.title}`,
+        "",
+        `- Model: ${detail.chat.model}`,
+        `- Created: ${new Date(detail.chat.created_at).toLocaleString()}`,
+        "",
+        ...allMessages.flatMap((message) => {
+          if (message.role !== "user" && message.role !== "assistant") return [];
+          const parts = [
+            `## ${message.role === "user" ? "You" : "Ionx"}`,
+            "",
+            message.content,
+          ];
+          if (message.sources?.length) {
+            parts.push(
+              "",
+              "Sources:",
+              ...message.sources.map((source) => `- [${source.title}](${source.url})`)
+            );
+          }
+          return [...parts, ""];
+        }),
+      ].join("\n");
+      const file = new Blob([body], { type: "text/markdown;charset=utf-8" });
+      const fileUrl = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      const safeTitle =
+        detail.chat.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") ||
+        "ionx-chat";
+      link.href = fileUrl;
+      link.download = `${safeTitle}.md`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+    } catch (error) {
+      console.error("Could not export chat:", error);
+    }
+  };
+
   const handleUpdateChatTitle = async (chatId: string, newTitle: string) => {
     try {
       await updateChat(chatId, { title: newTitle });
@@ -210,6 +349,38 @@ export default function Home() {
     }
   };
 
+  const handleToggleArchive = async (chatId: string, currentArchived: boolean) => {
+    try {
+      await updateChat(chatId, { is_archived: !currentArchived });
+      setChats((previous) =>
+        previous.map((chat) =>
+          chat.id === chatId ? { ...chat, is_archived: !currentArchived } : chat
+        )
+      );
+      if (!currentArchived && currentChatId === chatId) {
+        const nextChat = chats.find((chat) => chat.id !== chatId && !chat.is_archived);
+        if (nextChat) {
+          await handleSelectChat(nextChat.id);
+        } else {
+          handleNewChat();
+        }
+      }
+    } catch (error) {
+      console.error("Could not update chat archive status:", error);
+    }
+  };
+
+  const handleSaveChatSystemPrompt = async (systemPrompt: string) => {
+    if (!currentChatId) return;
+    const chatId = currentChatId;
+    await updateChat(chatId, { system_prompt: systemPrompt });
+    setChats((previous) =>
+      previous.map((chat) =>
+        chat.id === chatId ? { ...chat, system_prompt: systemPrompt } : chat
+      )
+    );
+  };
+
   const handleSelectModel = async (model: string) => {
     setSelectedModel(model);
     if (!currentChatId) return;
@@ -233,7 +404,12 @@ export default function Home() {
   };
 
   // Streaming message handler
-  const handleSendMessage = async (text: string, retryMessageId?: string) => {
+  const handleSendMessage = async (
+    text: string,
+    retryMessageId?: string,
+    responsePreferences?: ResponsePreferences,
+    imageAttachment?: { dataUrl: string; name: string }
+  ) => {
     if (!text.trim() || isStreaming) return;
     if (!retryMessageId) {
       const tempUserMsg: Message = {
@@ -241,6 +417,8 @@ export default function Home() {
         chat_id: currentChatId || "",
         role: "user",
         content: text,
+        imagePreview: imageAttachment?.dataUrl,
+        imageName: imageAttachment?.name,
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, tempUserMsg]);
@@ -291,6 +469,10 @@ export default function Home() {
           model: selectedModel,
           enable_web_search: enableWebSearch,
           enable_memory: enableMemory,
+          response_tone: responsePreferences?.tone ?? "balanced",
+          response_length: responsePreferences?.length ?? "balanced",
+          image_data: imageAttachment?.dataUrl,
+          image_name: imageAttachment?.name,
           retry_message_id: retryMessageId,
         }),
         signal: abortController.signal,
@@ -340,13 +522,19 @@ export default function Home() {
                   if (
                     message.role === "user" &&
                     message.id.startsWith("temp-") &&
-                    message.content === (data.message as Message).content
+                    (data.message as Message).content.startsWith(message.content)
                   ) {
                     pendingIndex = index;
                   }
                 });
                 return previous.map((message, index) =>
-                  index === pendingIndex ? data.message as Message : message
+                  index === pendingIndex
+                    ? {
+                        ...(data.message as Message),
+                        imagePreview: imageAttachment?.dataUrl,
+                        imageName: imageAttachment?.name,
+                      }
+                    : message
                 );
               });
             } else if (data.type === "warning") {
@@ -392,7 +580,9 @@ export default function Home() {
                 role: "assistant",
                 content: accumulatedText,
                 sources: capturedSources,
-                metadata: { model: selectedModel },
+                metadata: {
+                  model: imageAttachment ? "qwen/qwen3.8-27b" : selectedModel,
+                },
                 created_at: new Date().toISOString(),
               };
 
@@ -475,7 +665,10 @@ export default function Home() {
         onDeleteChat={handleDeleteChat}
         onUpdateChatTitle={handleUpdateChatTitle}
         onTogglePin={handleTogglePin}
+        onToggleArchive={handleToggleArchive}
+        onExportChat={handleExportChat}
         onOpenSettings={() => setSettingsModalOpen(true)}
+        profile={profile}
         isOpenMobile={mobileSidebarOpen}
         isOpenDesktop={desktopSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -486,6 +679,10 @@ export default function Home() {
       <ChatArea
         currentChatId={currentChatId}
         currentChatTitle={currentChat?.title || ""}
+        profileDisplayName={profile.displayName}
+        profileAvatarDataUrl={profile.avatarDataUrl}
+        chatSystemPrompt={currentChat?.system_prompt || ""}
+        onSaveChatSystemPrompt={handleSaveChatSystemPrompt}
         isSidebarOpen={desktopSidebarOpen}
         onToggleDesktopSidebar={() => setDesktopSidebarOpen((open) => !open)}
         messages={messages}
@@ -500,6 +697,7 @@ export default function Home() {
         onToggleWebSearch={() => setEnableWebSearch((enabled) => !enabled)}
         onToggleMemory={() => setEnableMemory((enabled) => !enabled)}
         onSendMessage={handleSendMessage}
+        onNewChat={handleNewChat}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
         isStreaming={isStreaming}
         streamStatus={streamStatus}
@@ -520,6 +718,11 @@ export default function Home() {
           setSupabaseReady(Boolean(res.ready));
         }}
         selectedModel={selectedModel}
+        profile={profile}
+        accountEmail="reganddev@gmail.com"
+        onProfileChange={handleProfileChange}
+        theme={theme}
+        onThemeChange={handleThemeChange}
       />
     </div>
   );

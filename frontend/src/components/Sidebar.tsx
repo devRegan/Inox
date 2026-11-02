@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import LocalIcon from "@/components/LocalIcon";
-import { Chat } from "@/types";
+import { AccountProfile, Chat } from "@/types";
 
 interface SidebarProps {
   chats: Chat[];
@@ -13,7 +13,10 @@ interface SidebarProps {
   onDeleteChat: (chatId: string) => void;
   onUpdateChatTitle: (chatId: string, newTitle: string) => void;
   onTogglePin: (chatId: string, currentPinned: boolean) => void;
+  onToggleArchive: (chatId: string, currentArchived: boolean) => void;
+  onExportChat: (chatId: string) => void;
   onOpenSettings: () => void;
+  profile: AccountProfile;
   isOpenMobile: boolean;
   isOpenDesktop: boolean;
   onCloseMobile: () => void;
@@ -28,7 +31,10 @@ export default function Sidebar({
   onDeleteChat,
   onUpdateChatTitle,
   onTogglePin,
+  onToggleArchive,
+  onExportChat,
   onOpenSettings,
+  profile,
   isOpenMobile,
   isOpenDesktop,
   onCloseMobile,
@@ -38,9 +44,12 @@ export default function Sidebar({
   const [activeMenuChatId, setActiveMenuChatId] = useState<string | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editTitleValue, setEditTitleValue] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
 
-  const filteredChats = chats.filter((c) =>
-    c.title.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredChats = chats.filter(
+    (chat) =>
+      Boolean(chat.is_archived) === showArchived &&
+      chat.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const startEditing = (chat: Chat, e: React.MouseEvent) => {
@@ -137,6 +146,26 @@ export default function Sidebar({
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
+            <button
+              type="button"
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived((show) => !show)}
+              className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                showArchived
+                  ? "bg-surface-container-high text-on-surface"
+                  : "text-on-surface-variant hover:bg-surface-container-high/60 hover:text-on-surface"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">
+                {showArchived ? "arrow_back" : "archive"}
+              </span>
+              <span>{showArchived ? "Back to chats" : "Archived chats"}</span>
+              {!showArchived && (
+                <span className="ml-auto text-[10px] text-outline">
+                  {chats.filter((chat) => chat.is_archived).length}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* Chat Navigation River - Clean Subtle Rounded-md Highlights */}
@@ -259,6 +288,19 @@ export default function Sidebar({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
+                              onExportChat(chat.id);
+                              setActiveMenuChatId(null);
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
+                              download
+                            </span>
+                            <span>Export Markdown</span>
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
                               onTogglePin(chat.id, chat.is_pinned);
                               setActiveMenuChatId(null);
                             }}
@@ -277,6 +319,19 @@ export default function Sidebar({
                               edit
                             </span>
                             <span>Rename</span>
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleArchive(chat.id, Boolean(chat.is_archived));
+                              setActiveMenuChatId(null);
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
+                              {chat.is_archived ? "unarchive" : "archive"}
+                            </span>
+                            <span>{chat.is_archived ? "Restore" : "Archive"}</span>
                           </button>
                           <button
                             onClick={(e) => {
@@ -300,7 +355,7 @@ export default function Sidebar({
 
               {filteredChats.length === 0 && (
                 <div className="py-8 text-center text-xs text-outline font-body-sm">
-                  No conversations yet.
+                  {showArchived ? "No archived conversations." : "No conversations yet."}
                 </div>
               )}
             </div>
@@ -314,13 +369,24 @@ export default function Sidebar({
               className="flex items-center gap-2.5 min-w-0 flex-1"
             >
               {/* Single Monogram Avatar for Regan Dev */}
-              <div className="w-8 h-8 rounded-md bg-surface-container-high border border-white/10 flex items-center justify-center text-primary font-bold text-xs shrink-0 shadow-sm">
-                R
-              </div>
+              {profile.avatarDataUrl ? (
+                <Image
+                  src={profile.avatarDataUrl}
+                  alt=""
+                  width={32}
+                  height={32}
+                  unoptimized
+                  className="h-8 w-8 shrink-0 rounded-md border border-white/10 object-cover shadow-sm"
+                />
+              ) : (
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-surface-container-high text-xs font-bold text-primary shadow-sm">
+                  {(profile.displayName.trim()[0] || "U").toUpperCase()}
+                </div>
+              )}
 
               <div className="flex flex-col min-w-0 flex-1">
                 <span className="text-xs font-semibold text-on-surface truncate">
-                  Regan Dev
+                  {profile.displayName || "Your profile"}
                 </span>
               </div>
             </div>

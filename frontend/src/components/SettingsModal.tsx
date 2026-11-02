@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Memory } from "@/types";
+import Image from "next/image";
+import { AccountProfile, AppTheme, Memory } from "@/types";
 import { addMemory, deleteMemory, fetchSupabaseStatus } from "@/lib/api";
 
 interface SettingsModalProps {
@@ -12,6 +13,11 @@ interface SettingsModalProps {
   supabaseReady: boolean;
   onRefreshSupabaseStatus: () => void;
   selectedModel: string;
+  profile: AccountProfile;
+  accountEmail: string;
+  onProfileChange: (profile: AccountProfile) => boolean;
+  theme: AppTheme;
+  onThemeChange: (theme: AppTheme) => boolean;
 }
 
 export default function SettingsModal({
@@ -22,14 +28,23 @@ export default function SettingsModal({
   supabaseReady,
   onRefreshSupabaseStatus,
   selectedModel,
+  profile,
+  accountEmail,
+  onProfileChange,
+  theme,
+  onThemeChange,
 }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<"overview" | "memory" | "supabase">("overview");
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "profile" | "appearance" | "memory" | "supabase"
+  >("overview");
   const [newFactText, setNewFactText] = useState("");
   const [factCategory, setFactCategory] = useState<string>("user_fact");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [checkingSupabase, setCheckingSupabase] = useState(false);
   const [supabaseMsg, setSupabaseMsg] = useState<string | null>(null);
   const [copiedSchema, setCopiedSchema] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [themeError, setThemeError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -81,6 +96,45 @@ export default function SettingsModal({
     navigator.clipboard.writeText("Supabase.sql");
     setCopiedSchema(true);
     setTimeout(() => setCopiedSchema(false), 2000);
+  };
+
+  const handleAvatarSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setProfileError("Choose a PNG, JPEG, or WebP profile image.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setProfileError("Profile images must be 2 MB or smaller.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        setProfileError("Could not read the selected profile image.");
+        return;
+      }
+      setProfileError(
+        onProfileChange({ ...profile, avatarDataUrl: reader.result })
+          ? null
+          : "Could not save your profile photo in this browser."
+      );
+    };
+    reader.onerror = () => {
+      console.error("Could not read profile image:", reader.error);
+      setProfileError("Could not read the selected profile image.");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const updateProfileField = (field: keyof AccountProfile, value: string) => {
+    setProfileError(
+      onProfileChange({ ...profile, [field]: value })
+        ? null
+        : "Could not save profile changes in this browser."
+    );
   };
 
   return (
@@ -135,6 +189,46 @@ export default function SettingsModal({
                   tune
                 </span>
                 <span>Overview</span>
+              </button>
+            </div>
+            <div className="min-w-max sm:min-w-0">
+              <p className="mb-1.5 hidden px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-outline sm:block">
+                Account
+              </p>
+              <button
+                type="button"
+                aria-current={activeTab === "profile" ? "page" : undefined}
+                onClick={() => setActiveTab("profile")}
+                className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${
+                  activeTab === "profile"
+                    ? "bg-surface-container-high text-on-surface"
+                    : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                }`}
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                  account_circle
+                </span>
+                <span>Profile</span>
+              </button>
+            </div>
+            <div className="min-w-max sm:min-w-0">
+              <p className="mb-1.5 hidden px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-outline sm:block">
+                Preferences
+              </p>
+              <button
+                type="button"
+                aria-current={activeTab === "appearance" ? "page" : undefined}
+                onClick={() => setActiveTab("appearance")}
+                className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${
+                  activeTab === "appearance"
+                    ? "bg-surface-container-high text-on-surface"
+                    : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                }`}
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                  contrast
+                </span>
+                <span>Appearance</span>
               </button>
             </div>
             <div className="min-w-max sm:min-w-0">
@@ -254,6 +348,220 @@ export default function SettingsModal({
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {activeTab === "profile" && (
+              <form
+                onSubmit={(event) => event.preventDefault()}
+                className="mx-auto max-w-3xl space-y-6"
+              >
+                <div>
+                  <h3 className="text-lg font-semibold text-on-surface">Profile</h3>
+                  <p className="mt-1 text-sm text-on-surface-variant">
+                    Personalize how your workspace appears on this device.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-5 rounded-xl border border-white/10 bg-surface-container p-5 sm:flex-row sm:items-center">
+                  {profile.avatarDataUrl ? (
+                    <Image
+                      src={profile.avatarDataUrl}
+                      alt={`${profile.displayName || "Profile"} avatar`}
+                      width={80}
+                      height={80}
+                      unoptimized
+                      className="h-20 w-20 rounded-full border border-white/10 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/15 text-2xl font-semibold text-primary">
+                      {(profile.displayName.trim()[0] || "U").toUpperCase()}
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-on-surface">Profile photo</p>
+                    <div className="flex flex-wrap gap-2">
+                      <label className="cursor-pointer rounded-lg border border-white/10 bg-surface-container-high px-3 py-2 text-xs text-on-surface hover:bg-surface-container-highest">
+                        Upload image
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleAvatarSelection}
+                          className="sr-only"
+                          aria-label="Upload profile image"
+                        />
+                      </label>
+                      {profile.avatarDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileError(
+                              onProfileChange({ ...profile, avatarDataUrl: "" })
+                                ? null
+                                : "Could not remove your profile photo."
+                            );
+                          }}
+                          className="rounded-lg px-3 py-2 text-xs text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                        >
+                          Remove image
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-outline">PNG, JPEG, or WebP; up to 2 MB.</p>
+                  </div>
+                </div>
+
+                {profileError && (
+                  <p role="alert" className="text-sm text-error">
+                    {profileError}
+                  </p>
+                )}
+
+                <div className="space-y-4 rounded-xl border border-white/10 bg-surface-container p-5">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-on-surface">Display name</span>
+                    <input
+                      value={profile.displayName}
+                      maxLength={48}
+                      onChange={(event) =>
+                        updateProfileField("displayName", event.target.value)
+                      }
+                      className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
+                      placeholder="Your name"
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-on-surface">Email</span>
+                    <input
+                      value={accountEmail}
+                      readOnly
+                      className="w-full cursor-not-allowed rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface-variant"
+                    />
+                    <span className="block text-[11px] text-outline">
+                      Email is managed by the configured Ionx account.
+                    </span>
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block space-y-1.5">
+                      <span className="text-xs font-medium text-on-surface">Role</span>
+                      <input
+                        value={profile.role}
+                        maxLength={80}
+                        onChange={(event) => updateProfileField("role", event.target.value)}
+                        className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
+                        placeholder="e.g. Software developer"
+                      />
+                    </label>
+                    <label className="block space-y-1.5">
+                      <span className="text-xs font-medium text-on-surface">Company or project</span>
+                      <input
+                        value={profile.company}
+                        maxLength={80}
+                        onChange={(event) => updateProfileField("company", event.target.value)}
+                        className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
+                        placeholder="Your team or project"
+                      />
+                    </label>
+                  </div>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-on-surface">Location</span>
+                    <input
+                      value={profile.location}
+                      maxLength={80}
+                      onChange={(event) => updateProfileField("location", event.target.value)}
+                      className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
+                      placeholder="City or time zone"
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-on-surface">About</span>
+                    <textarea
+                      value={profile.bio}
+                      maxLength={280}
+                      rows={3}
+                      onChange={(event) => updateProfileField("bio", event.target.value)}
+                      className="w-full resize-y rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
+                      placeholder="A short bio for your workspace..."
+                    />
+                    <span className="block text-right text-[11px] text-outline">
+                      {profile.bio.length}/280
+                    </span>
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-on-surface">Website</span>
+                    <input
+                      type="url"
+                      value={profile.website}
+                      maxLength={200}
+                      onChange={(event) => updateProfileField("website", event.target.value)}
+                      className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
+                      placeholder="https://example.com"
+                    />
+                  </label>
+                </div>
+                <p className="text-xs text-outline">
+                  Profile details and photo are saved in this browser only.
+                </p>
+              </form>
+            )}
+
+            {activeTab === "appearance" && (
+              <div className="mx-auto max-w-3xl space-y-6">
+                <div>
+                  <h3 className="text-lg font-semibold text-on-surface">Appearance</h3>
+                  <p className="mt-1 text-sm text-on-surface-variant">
+                    Choose how Ionx looks on this device.
+                  </p>
+                </div>
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-medium text-on-surface">Theme</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(["dark", "light"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={theme === option}
+                        onClick={() =>
+                          setThemeError(
+                            onThemeChange(option)
+                              ? null
+                              : "Could not save the theme preference in this browser."
+                          )
+                        }
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left capitalize ${
+                          theme === option
+                            ? "border-primary bg-primary/10 text-on-surface"
+                            : "border-white/10 bg-surface-container text-on-surface-variant hover:border-white/20"
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-xl">
+                          {option === "dark" ? "dark_mode" : "light_mode"}
+                        </span>
+                        <span>
+                          <span className="block text-sm font-medium">{option} mode</span>
+                          <span className="mt-0.5 block text-xs text-outline">
+                            {option === "dark"
+                              ? "A darker workspace"
+                              : "A brighter workspace"}
+                          </span>
+                        </span>
+                        {theme === option && (
+                          <span className="material-symbols-outlined ml-auto text-primary">
+                            check_circle
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                {themeError && (
+                  <p role="alert" className="text-sm text-error">
+                    {themeError}
+                  </p>
+                )}
+                <p className="text-xs text-outline">
+                  Your theme preference is stored in this browser.
+                </p>
               </div>
             )}
 

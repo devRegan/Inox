@@ -1,8 +1,11 @@
+import base64
 import unittest
+from pydantic import ValidationError
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
-from main import SESSION_TOKEN, app
+from main import ChatStreamRequest, SESSION_TOKEN, UpdateChatRequest, app
 
 
 class LocalApiSecurityTests(unittest.TestCase):
@@ -45,6 +48,90 @@ class LocalApiSecurityTests(unittest.TestCase):
         )
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(blocked.status_code, 400)
+
+    def test_chat_archive_and_response_preferences_are_validated(self):
+        self.assertTrue(UpdateChatRequest(is_archived=True).is_archived)
+        request = ChatStreamRequest(
+            message="Explain this briefly",
+            response_tone="explanatory",
+            response_length="concise",
+        )
+        self.assertEqual(request.response_tone, "explanatory")
+        self.assertEqual(request.response_length, "concise")
+
+    def test_image_attachment_requires_supported_base64_image(self):
+        image_bytes = b"\x89PNG\r\n\x1a\n" + b"test-image"
+        image_data = "data:image/png;base64," + base64.b64encode(image_bytes).decode()
+        request = ChatStreamRequest(message="Describe this", image_data=image_data)
+        self.assertEqual(request.image_data, image_data)
+
+        with self.assertRaises(ValidationError):
+            ChatStreamRequest(
+                message="Describe this",
+                image_data="data:image/png;base64," + base64.b64encode(b"not png").decode(),
+            )
+
+        with self.assertRaises(ValidationError):
+            ChatStreamRequest(message="Describe this", image_data="https://example.com/image.png")
+
+    def test_image_chat_uses_groq_vision_model_and_multimodal_message(self):
+        image_data = (
+            "data:image/png;base64,"
+            + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"test-image").decode()
+        )
+        chat = {
+            "id": "test-chat",
+            "title": "Image question",
+            "model": "openai/gpt-oss-120b",
+            "system_prompt": "",
+        }
+        saved_user_message = {
+            "id": "user-message",
+            "role": "user",
+            "content": "What is in this image?\n\n[Image attached: photo.png]",
+        }
+        saved_assistant_message = {
+            "id": "assistant-message",
+            "role": "assistant",
+            "content": "A test image.",
+        }
+        captured = {}
+
+        async def fake_stream(messages, model):
+            captured["messages"] = messages
+            captured["model"] = model
+            yield "A test image."
+
+        with (
+            patch("main.db.create_chat", new=AsyncMock(return_value=chat)),
+            patch("main.db.get_chat", new=AsyncMock(return_value=chat)),
+            patch("main.db.add_message", new=AsyncMock(
+                side_effect=[saved_user_message, saved_assistant_message]
+            )),
+            patch("main.db.get_messages", new=AsyncMock(return_value=[saved_user_message])),
+            patch("main.should_trigger_search", return_value=False),
+            patch("main.stream_groq_completion", side_effect=fake_stream),
+            patch("main.auto_extract_and_learn", new=AsyncMock(return_value=None)),
+        ):
+            response = self.client.post(
+                "/api/chat/stream",
+                headers={"Authorization": f"Bearer {SESSION_TOKEN}"},
+                json={
+                    "message": "What is in this image?",
+                    "image_data": image_data,
+                    "image_name": "photo.png",
+                    "enable_memory": False,
+                    "enable_web_search": False,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('"type": "done"', response.text)
+        self.assertEqual(captured["model"], "qwen/qwen3.8-27b")
+        image_message = captured["messages"][-1]
+        self.assertEqual(image_message["role"], "user")
+        self.assertEqual(image_message["content"][0]["text"], "What is in this image?")
+        self.assertEqual(image_message["content"][1]["image_url"]["url"], image_data)
 
 
 if __name__ == "__main__":

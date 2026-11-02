@@ -46,7 +46,7 @@ def build_system_message(
 
 
 async def stream_groq_completion(
-    messages: List[Dict[str, str]],
+    messages: List[Dict[str, Any]],
     model: str = DEFAULT_MODEL,
     temperature: float = 0.6,
     max_tokens: int = 4096,

@@ -76,6 +76,55 @@
   --radius-3xl: 14px;
 }
 
+html.theme-light {
+  --color-surface-container-lowest: #f7f7fa;
+  --color-surface-container-low: #f0eff3;
+  --color-surface-container: #e8e7ec;
+  --color-surface-container-high: #dedde3;
+  --color-surface-container-highest: #d0cfd6;
+  --color-surface: #fbfaff;
+  --color-surface-dim: #e4e3e8;
+  --color-surface-bright: #ffffff;
+  --color-surface-variant: #e4e3e8;
+  --color-on-surface: #1c1b20;
+  --color-on-surface-variant: #494852;
+  --color-on-background: #1c1b20;
+  --color-background: #fbfaff;
+  --color-inverse-surface: #313036;
+  --color-inverse-on-surface: #f4f3f8;
+  --color-outline: #6f6d79;
+  --color-outline-variant: #c3c0cc;
+  --color-primary: #4546b5;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #c8c8ff;
+  --color-on-primary-container: #15156c;
+  --color-primary-fixed: #e1e0ff;
+  --color-primary-fixed-dim: #c0c1ff;
+  --color-on-primary-fixed: #07006c;
+  --color-on-primary-fixed-variant: #2f2ebe;
+  --color-inverse-primary: #c0c1ff;
+  --color-secondary: #08764f;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #8bf8c2;
+  --color-on-secondary-container: #002113;
+  --color-secondary-fixed: #6ffbbe;
+  --color-secondary-fixed-dim: #4edea3;
+  --color-on-secondary-fixed: #002113;
+  --color-on-secondary-fixed-variant: #005236;
+  --color-tertiary: #7136a0;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #f0dbff;
+  --color-on-tertiary-container: #400071;
+  --color-tertiary-fixed: #f0dbff;
+  --color-tertiary-fixed-dim: #ddb7ff;
+  --color-on-tertiary-fixed: #2c0051;
+  --color-on-tertiary-fixed-variant: #6900b3;
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #410002;
+}
+
 .ionx-app-scale {
   --spacing: 0.2625rem;
   --app-ui-scale: 1.05;
@@ -122,10 +171,31 @@ html, body {
   padding: 0;
   height: 100%;
   overflow: hidden;
-  background-color: #0e0e10;
-  color: #e5e1e4;
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
   font-family: var(--font-geist);
   overscroll-behavior: none;
+}
+
+html.theme-light body {
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+}
+
+html.theme-light .material-symbols-outlined.\!text-white {
+  color: var(--color-on-surface-variant) !important;
+}
+
+html.theme-light .dock-container button[title="Send message"],
+html.theme-light .dock-container button[title="Stop generation"] {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+html.theme-light .dock-container button[title="Send message"] .material-symbols-outlined,
+html.theme-light .dock-container button[title="Stop generation"] .material-symbols-outlined {
+  color: var(--color-on-primary) !important;
 }
 
 ::-webkit-scrollbar {

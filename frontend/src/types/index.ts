@@ -13,8 +13,22 @@ export interface Message {
   content: string;
   sources?: SourceCitation[];
   metadata?: Record<string, string | number | boolean | null>;
+  imagePreview?: string;
+  imageName?: string;
   created_at: string;
 }
+
+export interface AccountProfile {
+  displayName: string;
+  role: string;
+  company: string;
+  location: string;
+  bio: string;
+  website: string;
+  avatarDataUrl: string;
+}
+
+export type AppTheme = "dark" | "light";
 
 export interface Chat {
   id: string;
@@ -52,6 +66,11 @@ export interface ModelInfo {
   description: string;
   badge: string;
   speed: string;
+}
+
+export interface ResponsePreferences {
+  tone: "balanced" | "professional" | "casual" | "explanatory";
+  length: "concise" | "balanced" | "detailed";
 }
 
 export interface StreamStatus {

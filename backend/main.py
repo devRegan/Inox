@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import hmac
 import json
 import secrets
@@ -89,6 +91,7 @@ class CreateChatRequest(BaseModel):
 class UpdateChatRequest(BaseModel):
     title: Optional[str] = Field(None, max_length=200)
     is_pinned: Optional[bool] = None
+    is_archived: Optional[bool] = None
     model: Optional[str] = None
     system_prompt: Optional[str] = Field(None, max_length=12000)
 
@@ -106,6 +109,10 @@ class ChatStreamRequest(BaseModel):
     model: Optional[str] = DEFAULT_MODEL
     enable_web_search: Optional[bool] = True
     enable_memory: Optional[bool] = True
+    image_data: Optional[str] = Field(None, max_length=7_000_000)
+    image_name: Optional[str] = Field(None, max_length=255)
+    response_tone: Literal["balanced", "professional", "casual", "explanatory"] = "balanced"
+    response_length: Literal["concise", "balanced", "detailed"] = "balanced"
     system_prompt: Optional[str] = Field(None, max_length=12000)
     retry_message_id: Optional[str] = None
 
@@ -115,6 +122,36 @@ class ChatStreamRequest(BaseModel):
         if model is not None and model not in {item["id"] for item in AVAILABLE_MODELS}:
             raise ValueError("Unsupported model")
         return model
+
+    @field_validator("image_data")
+    @classmethod
+    def validate_image_data(cls, image_data: Optional[str]) -> Optional[str]:
+        if image_data is None:
+            return None
+        prefix, separator, encoded = image_data.partition(",")
+        allowed_prefixes = {
+            "data:image/jpeg;base64",
+            "data:image/png;base64",
+            "data:image/webp;base64",
+        }
+        if not separator or prefix not in allowed_prefixes or not encoded:
+            raise ValueError("Image must be a base64-encoded PNG, JPEG, or WebP data URL")
+        try:
+            decoded = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise ValueError("Image data is not valid base64") from error
+        if len(decoded) > 5 * 1024 * 1024:
+            raise ValueError("Image must be 5 MB or smaller")
+        signatures = {
+            "data:image/jpeg;base64": lambda: decoded.startswith(b"\xff\xd8\xff"),
+            "data:image/png;base64": lambda: decoded.startswith(b"\x89PNG\r\n\x1a\n"),
+            "data:image/webp;base64": lambda: (
+                len(decoded) >= 12 and decoded.startswith(b"RIFF") and decoded[8:12] == b"WEBP"
+            ),
+        }
+        if not signatures[prefix]():
+            raise ValueError("Image content does not match its declared format")
+        return image_data
 
 
 class CreateMemoryRequest(BaseModel):
@@ -279,6 +316,11 @@ async def stream_chat(payload: ChatStreamRequest):
     async def generate_events():
         chat_id = payload.chat_id
         retry_message_id = payload.retry_message_id
+        user_message_id: Optional[str] = None
+
+        if retry_message_id and payload.image_data:
+            yield f"data: {json.dumps({'type': 'error', 'message': 'Image attachments cannot be retried after they are sent; attach the image again in a new message.'})}\n\n"
+            return
 
         # 1. Initialize or find chat
         if not chat_id:
@@ -330,11 +372,24 @@ async def stream_chat(payload: ChatStreamRequest):
 
         # Save the user message after memory lookup.
         if not retry_message_id:
+            saved_user_content = payload.message
+            image_metadata: Dict[str, Any] = {}
+            if payload.image_data:
+                safe_image_name = (payload.image_name or "uploaded image").replace("\n", " ")[:255]
+                saved_user_content = f"{payload.message}\n\n[Image attached: {safe_image_name}]"
+                image_metadata = {
+                    "attachment": {
+                        "name": safe_image_name,
+                        "type": payload.image_data.partition(";")[0].removeprefix("data:"),
+                    }
+                }
             user_msg = await db.add_message(
                 chat_id=chat_id,
                 role="user",
-                content=payload.message,
+                content=saved_user_content,
+                metadata=image_metadata,
             )
+            user_message_id = user_msg["id"]
             yield f"data: {json.dumps({'type': 'user_message_saved', 'message': user_msg})}\n\n"
 
         # Search is automatic for detected current-information queries, or explicit via toggle.
@@ -372,13 +427,29 @@ async def stream_chat(payload: ChatStreamRequest):
 
         # Build conversation history for Groq
         history_msgs = await db.get_messages(chat_id, limit=20)
-        llm_messages: List[Dict[str, str]] = []
+        llm_messages: List[Dict[str, Any]] = []
 
         chat_obj = await db.get_chat(chat_id, user_email=DEFAULT_USER_EMAIL)
         custom_prompt = (
             payload.system_prompt
             if payload.system_prompt is not None
             else (chat_obj or {}).get("system_prompt", "")
+        )
+        style_instructions = {
+            "professional": "Use a professional, clear, and courteous tone.",
+            "casual": "Use a friendly, conversational tone.",
+            "explanatory": "Explain concepts patiently and define specialized terms when useful.",
+        }
+        length_instructions = {
+            "concise": "Keep the answer concise while still answering the request.",
+            "detailed": "Give a thorough, well-structured answer with relevant details and examples.",
+        }
+        response_preferences = [
+            style_instructions.get(payload.response_tone, ""),
+            length_instructions.get(payload.response_length, ""),
+        ]
+        custom_prompt = "\n".join(
+            part for part in (custom_prompt, *response_preferences) if part
         )
         system_instruction = build_system_message(
             memory_context=memory_context_str if payload.enable_memory else None,
@@ -392,16 +463,29 @@ async def stream_chat(payload: ChatStreamRequest):
                 continue
             role = msg.get("role")
             if role in ("user", "assistant"):
+                message_content: Any = msg.get("content", "")
+                if payload.image_data and role == "user" and msg.get("id") == user_message_id:
+                    message_content = [
+                        {"type": "text", "text": payload.message},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": payload.image_data},
+                        },
+                    ]
                 llm_messages.append({
                     "role": role,
-                    "content": msg.get("content", ""),
+                    "content": message_content,
                 })
 
         # 6. Stream completion from Groq API
         yield f"data: {json.dumps({'type': 'status', 'stage': 'generating', 'detail': 'Generating response with Groq...'})}\n\n"
 
         full_assistant_reply: List[str] = []
-        chosen_model = (chat_obj or {}).get("model") or payload.model or DEFAULT_MODEL
+        chosen_model = (
+            "qwen/qwen3.8-27b"
+            if payload.image_data
+            else (chat_obj or {}).get("model") or payload.model or DEFAULT_MODEL
+        )
 
         try:
             async for token in stream_groq_completion(
