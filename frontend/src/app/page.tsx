@@ -77,6 +77,15 @@ export default function Home() {
   const currentChatIdRef = useRef<string | null>(null);
   const streamContentRef = useRef("");
   const streamFrameRef = useRef<number | null>(null);
+  const authUserId = authUser?.id;
+  const authUserEmail = authUser?.email;
+  const userMetadata = authUser?.user_metadata;
+  const metadataName =
+    typeof userMetadata?.full_name === "string"
+      ? userMetadata.full_name
+      : typeof userMetadata?.name === "string"
+        ? userMetadata.name
+        : "";
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -179,19 +188,12 @@ export default function Home() {
   }, [loadInitialData, authLoading, authUser?.id]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUserId) return;
     let active = true;
     const timer = window.setTimeout(() => {
       try {
-        const metadata = authUser.user_metadata;
-        const metadataName =
-          typeof metadata.full_name === "string"
-            ? metadata.full_name
-            : typeof metadata.name === "string"
-              ? metadata.name
-              : "";
         const defaultProfile: AccountProfile = {
-          displayName: metadataName || authUser.email?.split("@")[0] || "Your profile",
+          displayName: metadataName || authUserEmail?.split("@")[0] || "Your profile",
           role: "",
           company: "",
           location: "",
@@ -202,7 +204,7 @@ export default function Home() {
         setProfile(defaultProfile);
 
         const savedProfile = localStorage.getItem(
-          `ionx-account-profile-${authUser.id}`
+          `ionx-account-profile-${authUserId}`
         );
         if (savedProfile) {
           const parsed = JSON.parse(savedProfile) as Partial<AccountProfile>;
@@ -239,16 +241,16 @@ export default function Home() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [authUser]);
+  }, [authUserId, authUserEmail, metadataName]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUserId) return;
     let active = true;
     void Promise.resolve(
       getSupabaseBrowserClient()
         .from("profiles")
         .select("avatar_url")
-        .eq("auth_user_id", authUser.id)
+        .eq("auth_user_id", authUserId)
         .maybeSingle()
     )
       .then(({ data, error }) => {
@@ -259,7 +261,7 @@ export default function Home() {
         if (active && typeof data?.avatar_url === "string") {
           setProfile((current) => ({
             ...current,
-            avatarDataUrl: data.avatar_url || current.avatarDataUrl,
+            avatarDataUrl: data.avatar_url,
           }));
         }
       })
@@ -269,7 +271,7 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [authUser]);
+  }, [authUserId]);
 
   const handleProfileChange = (nextProfile: AccountProfile): boolean => {
     if (!authUser) return false;
