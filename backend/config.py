@@ -24,21 +24,21 @@ AVAILABLE_MODELS = [
     {
         "id": "openai/gpt-oss-120b",
         "name": "GPT-OSS 120B (Groq)",
-        "description": "Flagship 120B high-capacity reasoning model for deep coding, architecture & analysis",
+        "description": "Deep reasoning",
         "badge": "Flagship",
         "speed": "Ultra Fast"
     },
     {
         "id": "qwen/qwen3.8-27b",
         "name": "Qwen 3.8 27B (Groq)",
-        "description": "High-efficiency multilingual & code reasoning model with low latency",
+        "description": "Fast coding",
         "badge": "Fast",
         "speed": "Lightning"
     },
     {
         "id": "openai/gpt-oss-20b",
         "name": "GPT-OSS 20B (Groq)",
-        "description": "Compact, fast conversational reasoning model",
+        "description": "Quick responses",
         "badge": "Compact",
         "speed": "Instant"
     }

@@ -63,6 +63,11 @@ const PROMPT_TEMPLATES: PromptTemplate[] = [
   },
 ];
 
+const getModelDisplayName = (model: ModelInfo) => {
+  const parameter = model.id.match(/(\d+b)$/i)?.[1];
+  return parameter ? `${parameter.toUpperCase()} Groq` : model.name;
+};
+
 export default function ChatArea({
   accountId,
   currentChatId,
@@ -344,11 +349,12 @@ export default function ChatArea({
 
   const activeModelObj = models.find((m) => m.id === selectedModel) || {
     id: selectedModel,
-    name: selectedModel.includes("gpt-oss-120b")
-      ? "GPT-OSS 120B (Groq)"
-      : selectedModel.split("/").pop() || "GPT-OSS 120B (Groq)",
-    description: "Flagship 120B high-capacity reasoning model",
+    name: selectedModel.match(/(\d+b)$/i)?.[1]
+      ? `${selectedModel.match(/(\d+b)$/i)?.[1].toUpperCase()} Groq`
+      : selectedModel.split("/").pop() || "120B Groq",
+    description: "Deep reasoning",
     badge: "Flagship",
+    speed: "Ultra Fast",
   };
 
   return (
@@ -726,12 +732,12 @@ export default function ChatArea({
         </div>
 
         {/* Floating Fixed Console Dock Container */}
-        <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-md pointer-events-none flex flex-col items-center dock-container ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
+        <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-lg pointer-events-none flex flex-col items-center dock-container ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
           <div className="w-full max-w-3xl pointer-events-auto flex flex-col gap-1">
             {/* Compact prompt box - keeps the app's square-rounded style */}
             <form
               onSubmit={handleSubmit}
-              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20"
+              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-white/30 focus-within:ring-1 focus-within:ring-white/10"
               style={{ borderRadius: "8px" }}
             >
               <input
@@ -778,12 +784,11 @@ export default function ChatArea({
                     className="fixed inset-0 z-40 cursor-default"
                     onClick={() => {
                       setToolsMenuOpen(false);
-                      setModelDropdownOpen(false);
                     }}
                   />
                   <div className="absolute bottom-full left-0 z-50 mb-2 max-h-[75vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
                     <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-outline">
-                      Composer tools
+                      Tools
                     </div>
                     <div className="p-1">
                       <button
@@ -792,29 +797,19 @@ export default function ChatArea({
                         onClick={onToggleWebSearch}
                         className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
                           webSearchEnabled
-                            ? "bg-primary/10 text-primary"
+                            ? "bg-white/10 text-on-surface"
                             : "text-on-surface hover:bg-surface-bright"
                         }`}
                       >
-                        <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">
-                          travel_explore
-                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-xs font-medium">Web search</span>
                           <span className="block text-[10px] text-outline">Find real-time information</span>
                         </span>
-                        <span
-                          className={`h-4 w-7 rounded-full p-0.5 transition-colors ${
-                            webSearchEnabled ? "bg-primary" : "bg-surface-bright"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <span
-                            className={`block h-3 w-3 rounded-full bg-white ${
-                              webSearchEnabled ? "translate-x-3" : ""
-                            }`}
-                          />
-                        </span>
+                        {webSearchEnabled && (
+                          <span className="material-symbols-outlined shrink-0 text-[15px] text-on-surface">
+                            check
+                          </span>
+                        )}
                       </button>
                       <button
                         type="button"
@@ -822,29 +817,19 @@ export default function ChatArea({
                         onClick={onToggleMemory}
                         className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
                           memoryEnabled
-                            ? "bg-primary/10 text-primary"
+                            ? "bg-white/10 text-on-surface"
                             : "text-on-surface hover:bg-surface-bright"
                         }`}
                       >
-                        <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">
-                          psychology
-                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-xs font-medium">Memory</span>
                           <span className="block text-[10px] text-outline">Use saved context across chats</span>
                         </span>
-                        <span
-                          className={`h-4 w-7 rounded-full p-0.5 transition-colors ${
-                            memoryEnabled ? "bg-primary" : "bg-surface-bright"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <span
-                            className={`block h-3 w-3 rounded-full bg-white ${
-                              memoryEnabled ? "translate-x-3" : ""
-                            }`}
-                          />
-                        </span>
+                        {memoryEnabled && (
+                          <span className="material-symbols-outlined shrink-0 text-[15px] text-on-surface">
+                            check
+                          </span>
+                        )}
                       </button>
                     </div>
                     <div className="border-t border-white/5 p-2">
@@ -852,12 +837,11 @@ export default function ChatArea({
                         type="button"
                         aria-expanded={templatesOpen}
                         onClick={() => setTemplatesOpen((open) => !open)}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright"
+                        className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright"
                       >
-                        <span className="material-symbols-outlined text-[16px]">edit_note</span>
-                        <span className="flex-1 text-xs font-medium">Prompt starters</span>
-                        <span className="material-symbols-outlined text-[15px]">
-                          {templatesOpen ? "expand_less" : "expand_more"}
+                        <span className="text-xs font-medium">Prompt starters</span>
+                        <span className="text-[10px] text-on-surface-variant">
+                          {templatesOpen ? "Hide" : "Choose"}
                         </span>
                       </button>
                       {templatesOpen && (
@@ -880,11 +864,9 @@ export default function ChatArea({
                                   type="button"
                                   aria-label={`Delete ${template.name} prompt`}
                                   onClick={() => handleDeletePromptTemplate(template.name)}
-                                  className="rounded p-1 text-outline hover:bg-surface-bright hover:text-error"
+                                  className="rounded px-2 py-1 text-[10px] text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
                                 >
-                                  <span className="material-symbols-outlined text-[14px]">
-                                    delete
-                                  </span>
+                                  Remove
                                 </button>
                               )}
                             </div>
@@ -906,7 +888,7 @@ export default function ChatArea({
                                 type="button"
                                 onClick={handleSavePromptTemplate}
                                 disabled={!newTemplateName.trim() || !inputText.trim()}
-                                className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-on-primary disabled:opacity-40"
+                                className="rounded-md border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-white/15 disabled:opacity-40"
                               >
                                 Save
                               </button>
@@ -928,7 +910,7 @@ export default function ChatArea({
                           onChange={(event) =>
                             setTone(event.target.value as ResponsePreferences["tone"])
                           }
-                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface"
+                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface focus:border-white/40 focus:outline-none"
                         >
                           <option value="balanced">Balanced</option>
                           <option value="professional">Professional</option>
@@ -943,7 +925,7 @@ export default function ChatArea({
                           onChange={(event) =>
                             setResponseLength(event.target.value as ResponsePreferences["length"])
                           }
-                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface"
+                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface focus:border-white/40 focus:outline-none"
                         >
                           <option value="concise">Concise</option>
                           <option value="balanced">Balanced</option>
@@ -962,10 +944,9 @@ export default function ChatArea({
                         }}
                         className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <span className="material-symbols-outlined text-[16px]">rule</span>
                         <span className="flex-1 text-xs font-medium">Chat instructions</span>
-                        <span className="material-symbols-outlined text-[15px]">
-                          {instructionsOpen ? "expand_less" : "expand_more"}
+                        <span className="text-[10px] text-on-surface-variant">
+                          {instructionsOpen ? "Hide" : "Edit"}
                         </span>
                       </button>
                       {!currentChatId && (
@@ -983,7 +964,7 @@ export default function ChatArea({
                             rows={4}
                             aria-label="Custom instructions for this chat"
                             placeholder="Tell Ionx how to respond in this conversation..."
-                            className="w-full resize-y rounded-md border border-white/10 bg-surface-container px-2.5 py-2 text-xs text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+                            className="w-full resize-y rounded-md border border-white/10 bg-surface-container px-2.5 py-2 text-xs text-on-surface placeholder:text-outline focus:border-white/40 focus:outline-none"
                           />
                           {instructionSaveError && (
                             <p role="alert" className="text-[11px] text-error">
@@ -994,69 +975,57 @@ export default function ChatArea({
                             type="button"
                             onClick={handleSaveInstructions}
                             disabled={savingInstructions}
-                            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-on-primary hover:bg-primary-fixed-dim disabled:cursor-wait disabled:opacity-50"
+                            className="rounded-md border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-on-surface hover:bg-white/15 disabled:cursor-wait disabled:opacity-50"
                           >
                             {savingInstructions ? "Saving..." : "Save instructions"}
                           </button>
                         </div>
                       )}
                     </div>
-                    <div className="border-t border-white/5 p-1">
+                  </div>
+                </>
+              )}
+
+              {modelDropdownOpen && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close model selection"
+                    className="fixed inset-0 z-40 cursor-default"
+                    onClick={() => setModelDropdownOpen(false)}
+                  />
+                  <div className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(24rem,75vh)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-white/10 bg-surface-container-high/95 p-1 shadow-2xl backdrop-blur-xl">
+                    {models.map((model) => (
                       <button
+                        key={model.id}
                         type="button"
-                        aria-expanded={modelDropdownOpen}
-                        onClick={() => setModelDropdownOpen((open) => !open)}
-                        className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-on-surface hover:bg-surface-bright"
+                        onClick={() => {
+                          onSelectModel(model.id);
+                          setModelDropdownOpen(false);
+                        }}
+                        className={`flex w-full items-start justify-between gap-2 rounded-md px-3 py-2 text-left transition-colors ${
+                          selectedModel === model.id
+                            ? "bg-white/10 text-on-surface"
+                            : "text-on-surface hover:bg-surface-bright"
+                        }`}
                       >
-                        <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">
-                          tune
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-xs font-semibold">
+                              {getModelDisplayName(model)}
+                            </span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10px] text-on-surface/70">
+                            {model.description}
+                          </span>
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium">Model</span>
-                          <span className="block truncate text-[10px] text-outline">{activeModelObj.name}</span>
-                        </span>
-                        <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
-                          {modelDropdownOpen ? "expand_less" : "expand_more"}
-                        </span>
+                        {selectedModel === model.id && (
+                          <span className="material-symbols-outlined !text-white bg-transparent mt-0.5 shrink-0 text-[15px]">
+                            check
+                          </span>
+                        )}
                       </button>
-                      {modelDropdownOpen && (
-                        <div className="mt-1 max-h-52 space-y-0.5 overflow-y-auto border-t border-white/5 pt-1">
-                          {models.map((model) => (
-                            <button
-                              key={model.id}
-                              type="button"
-                              onClick={() => {
-                                onSelectModel(model.id);
-                                setModelDropdownOpen(false);
-                                setToolsMenuOpen(false);
-                              }}
-                              className={`flex w-full items-start justify-between gap-2 rounded-md px-3 py-2 text-left transition-colors ${
-                                selectedModel === model.id
-                                  ? "bg-primary/15 text-primary"
-                                  : "text-on-surface hover:bg-surface-bright"
-                              }`}
-                            >
-                              <span className="min-w-0">
-                                <span className="flex items-center gap-2">
-                                  <span className="truncate text-xs font-semibold">{model.name}</span>
-                                  <span className="shrink-0 rounded border border-primary/30 bg-primary/20 px-1.5 text-[9px] font-bold text-primary">
-                                    {model.badge}
-                                  </span>
-                                </span>
-                                <span className="mt-0.5 block truncate text-[10px] text-outline">
-                                  {model.description}
-                                </span>
-                              </span>
-                              {selectedModel === model.id && (
-                                <span className="material-symbols-outlined !text-white bg-transparent mt-0.5 shrink-0 text-[15px]">
-                                  check
-                                </span>
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    ))}
                   </div>
                 </>
               )}
@@ -1079,8 +1048,12 @@ export default function ChatArea({
                   setToolsMenuOpen((open) => !open);
                   setModelDropdownOpen(false);
                 }}
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-transparent text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
-                title="Tools, prompt starters, response style, and model options"
+                className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md transition-colors ${
+                  toolsMenuOpen
+                    ? "bg-white/10 text-on-surface"
+                    : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                }`}
+                title="Tools, prompt starters, response style, and chat instructions"
               >
                 <LocalIcon
                   icon={toolsMenuOpen ? "x" : "plus"}
@@ -1097,8 +1070,27 @@ export default function ChatArea({
                 placeholder="Ask anything or synthesize code..."
                 aria-keyshortcuts="Enter Shift+Enter Control+K Meta+K Control+Alt+Shift+N Meta+Alt+Shift+N"
                 title="Enter to send · Shift+Enter for a new line · Ctrl/Cmd+K to focus · Ctrl/Cmd+Alt+Shift+N for new chat"
-                className="min-h-[30px] w-full resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm text-on-surface placeholder:text-outline focus:outline-none max-h-36"
+                className="min-h-[30px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm text-on-surface placeholder:text-outline focus:outline-none max-h-36"
               />
+
+              <button
+                type="button"
+                aria-label={`Select model, currently ${getModelDisplayName(activeModelObj)}`}
+                aria-expanded={modelDropdownOpen}
+                onClick={() => {
+                  setModelDropdownOpen((open) => !open);
+                  setToolsMenuOpen(false);
+                }}
+                className="flex h-[30px] max-w-[8rem] shrink-0 items-center gap-1.5 rounded-md bg-surface-container-high px-2 text-on-surface-variant hover:bg-surface-bright hover:text-on-surface sm:max-w-[10rem]"
+                title={`Model: ${getModelDisplayName(activeModelObj)}`}
+              >
+                <span className="truncate text-xs font-medium text-on-surface">
+                  {getModelDisplayName(activeModelObj)}
+                </span>
+                <span className="material-symbols-outlined shrink-0 text-[15px]">
+                  {modelDropdownOpen ? "expand_less" : "expand_more"}
+                </span>
+              </button>
 
               {isStreaming ? (
                 <button
