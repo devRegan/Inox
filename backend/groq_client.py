@@ -1,6 +1,7 @@
+from contextlib import asynccontextmanager
 import json
 import logging
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any, AsyncGenerator, AsyncIterator, Dict, List, Optional
 import httpx
 
 from config import DEFAULT_MODEL, DEFAULT_USER_EMAIL, DEFAULT_USER_NAME, GROQ_API_KEY
@@ -23,6 +24,21 @@ CORE PRINCIPLES & CAPABILITIES:
    - Use bolding, lists, and callout sections for readability.
    - Keep answers direct, insightful, and helpful without unnecessary fluff.
 """
+_shared_http_client: Optional[httpx.AsyncClient] = None
+
+
+def set_http_client(client: Optional[httpx.AsyncClient]) -> None:
+    global _shared_http_client
+    _shared_http_client = client
+
+
+@asynccontextmanager
+async def _http_client() -> AsyncIterator[httpx.AsyncClient]:
+    if _shared_http_client is not None:
+        yield _shared_http_client
+        return
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        yield client
 
 
 def build_system_message(
@@ -60,7 +76,7 @@ async def stream_groq_completion(
         "stream": True,
     }
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with _http_client() as client:
         async with client.stream(
             "POST", GROQ_CHAT_URL, headers=HEADERS, json=payload
         ) as response:

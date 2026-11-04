@@ -78,33 +78,33 @@
 
 html.theme-light {
   color-scheme: light;
-  --color-surface-container-lowest: #e7e6ea;
-  --color-surface-container-low: #efedf1;
-  --color-surface-container: #e8e6eb;
-  --color-surface-container-high: #dddae1;
-  --color-surface-container-highest: #d1ced7;
-  --color-surface: #f1eff3;
-  --color-surface-dim: #e1dfe4;
-  --color-surface-bright: #f5f3f6;
-  --color-surface-variant: #e5e2e8;
-  --color-on-surface: #28272e;
-  --color-on-surface-variant: #4f4d57;
-  --color-on-background: #28272e;
-  --color-background: #efedf1;
-  --color-inverse-surface: #313036;
-  --color-inverse-on-surface: #f4f3f8;
-  --color-outline: #696772;
-  --color-outline-variant: #bdbac5;
-  --color-primary: #4546a5;
+  --color-surface-container-lowest: #f8fafc;
+  --color-surface-container-low: #f1f5f9;
+  --color-surface-container: #ffffff;
+  --color-surface-container-high: #e8edf5;
+  --color-surface-container-highest: #dbe3ee;
+  --color-surface: #f8fafc;
+  --color-surface-dim: #e8edf5;
+  --color-surface-bright: #ffffff;
+  --color-surface-variant: #e9edf4;
+  --color-on-surface: #172033;
+  --color-on-surface-variant: #3e4758;
+  --color-on-background: #172033;
+  --color-background: #f8fafc;
+  --color-inverse-surface: #252b38;
+  --color-inverse-on-surface: #f4f6fa;
+  --color-outline: #5d6678;
+  --color-outline-variant: #c4ccd8;
+  --color-primary: #3730a3;
   --color-on-primary: #ffffff;
-  --color-primary-container: #c8c8ff;
-  --color-on-primary-container: #15156c;
+  --color-primary-container: #e0e7ff;
+  --color-on-primary-container: #242075;
   --color-primary-fixed: #e1e0ff;
   --color-primary-fixed-dim: #c0c1ff;
   --color-on-primary-fixed: #07006c;
   --color-on-primary-fixed-variant: #2f2ebe;
   --color-inverse-primary: #c0c1ff;
-  --color-secondary: #08764f;
+  --color-secondary: #08784f;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #8bf8c2;
   --color-on-secondary-container: #002113;
@@ -187,11 +187,11 @@ html.theme-light body {
   color: var(--color-on-surface);
 }
 
-html.theme-light .ionx-app-scale [class*="border-white/"] {
-  border-color: color-mix(in srgb, var(--color-on-surface) 13%, transparent) !important;
+html.theme-light :is(.ionx-app-scale, .settings-modal-ui) [class*="border-white/"] {
+  border-color: color-mix(in srgb, var(--color-outline) 24%, transparent) !important;
 }
 
-html.theme-light .ionx-app-scale [class*="bg-white/"] {
+html.theme-light :is(.ionx-app-scale, .settings-modal-ui) [class*="bg-white/"] {
   background-color: color-mix(
     in srgb,
     var(--color-on-surface) 5%,

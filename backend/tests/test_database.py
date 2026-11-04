@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +41,34 @@ class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
         updated = await self.db.update_chat(chat["id"], {"title": "updated"})
 
         self.assertEqual(updated["title"], "updated")
+
+    async def test_local_lookup_indexes_are_created(self):
+        connection = sqlite3.connect(self.db_path)
+        try:
+            indexes = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index'"
+                )
+            }
+        finally:
+            connection.close()
+
+        self.assertTrue({
+            "idx_local_chats_user_pinned_updated",
+            "idx_local_messages_chat_created",
+            "idx_local_memories_user_created",
+        }.issubset(indexes))
+
+    async def test_shared_http_client_avoids_creating_a_request_client(self):
+        shared_client = object()
+        self.db.set_http_client(shared_client)
+        try:
+            with patch("database.httpx.AsyncClient", side_effect=AssertionError):
+                async with self.db._http_client(timeout=8.0) as client:
+                    self.assertIs(client, shared_client)
+        finally:
+            self.db.set_http_client(None)
 
     async def test_message_paging_is_chronological(self):
         chat = await self.db.create_chat()

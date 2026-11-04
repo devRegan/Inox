@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from main import ChatStreamRequest, SESSION_TOKEN, UpdateChatRequest, app
+from main import ChatStreamRequest, SESSION_TOKEN, UpdateChatRequest, app, db
 
 
 class LocalApiSecurityTests(unittest.TestCase):
@@ -32,6 +32,12 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         response = self.client.get("/api/models", headers=self.auth_headers)
         self.assertEqual(response.status_code, 200)
+
+    def test_lifespan_initializes_and_closes_shared_http_clients(self):
+        with TestClient(app):
+            self.assertIsNotNone(db._shared_http_client)
+
+        self.assertIsNone(db._shared_http_client)
 
     def test_api_rejects_invalid_supabase_sessions(self):
         with patch(

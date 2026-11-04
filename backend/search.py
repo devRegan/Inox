@@ -1,6 +1,7 @@
+from contextlib import asynccontextmanager
 import re
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 from urllib.parse import urlsplit
 import httpx
 
@@ -25,6 +26,21 @@ IMAGE_COUNT_WORDS = {
 }
 IMAGE_TERMS = r"images?|iamges?|iamge|pictures?|photos?|photographs?"
 MAX_IMAGE_RESULTS = 8
+_shared_http_client: Optional[httpx.AsyncClient] = None
+
+
+def set_http_client(client: Optional[httpx.AsyncClient]) -> None:
+    global _shared_http_client
+    _shared_http_client = client
+
+
+@asynccontextmanager
+async def _http_client() -> AsyncIterator[httpx.AsyncClient]:
+    if _shared_http_client is not None:
+        yield _shared_http_client
+        return
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        yield client
 
 
 def should_trigger_image_search(query: str) -> bool:
@@ -80,7 +96,7 @@ async def execute_tavily_search(
     }
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with _http_client() as client:
             response = await client.post(
                 TAVILY_SEARCH_URL,
                 json=payload,

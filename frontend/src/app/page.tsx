@@ -77,6 +77,7 @@ export default function Home() {
   const currentChatIdRef = useRef<string | null>(null);
   const streamContentRef = useRef("");
   const streamFrameRef = useRef<number | null>(null);
+  const lastStreamRenderAtRef = useRef(0);
   const authUserId = authUser?.id;
   const authUserEmail = authUser?.email;
   const userMetadata = authUser?.user_metadata;
@@ -589,6 +590,7 @@ export default function Home() {
 
     setIsStreaming(true);
     streamContentRef.current = "";
+    lastStreamRenderAtRef.current = 0;
     setCurrentStreamContent("");
     setCurrentStreamSources([]);
     setStreamStatus({ stage: "idle", detail: "Initializing Ionx reasoning..." });
@@ -732,7 +734,11 @@ export default function Home() {
               streamContentRef.current = accumulatedText;
               if (streamFrameRef.current === null) {
                 streamFrameRef.current = window.requestAnimationFrame(() => {
-                  setCurrentStreamContent(streamContentRef.current);
+                  const now = window.performance.now();
+                  if (now - lastStreamRenderAtRef.current >= 1000 / 30) {
+                    setCurrentStreamContent(streamContentRef.current);
+                    lastStreamRenderAtRef.current = now;
+                  }
                   streamFrameRef.current = null;
                 });
               }

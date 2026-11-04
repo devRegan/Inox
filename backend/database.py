@@ -4,9 +4,10 @@ import logging
 import sqlite3
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, TypeVar
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, TypeVar
 from urllib.parse import quote
 import httpx
 
@@ -39,7 +40,19 @@ class DatabaseService:
         self._status_details: Dict[str, Any] = {}
         self._status_lock = asyncio.Lock()
         self._local_migration_done = False
+        self._shared_http_client: Optional[httpx.AsyncClient] = None
         self._init_local_db()
+
+    def set_http_client(self, client: Optional[httpx.AsyncClient]) -> None:
+        self._shared_http_client = client
+
+    @asynccontextmanager
+    async def _http_client(self, timeout: float) -> AsyncIterator[httpx.AsyncClient]:
+        if self._shared_http_client is not None:
+            yield self._shared_http_client
+            return
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            yield client
 
     def _init_local_db(self):
         """Initializes local SQLite database as an immediate fallback if Supabase tables are not yet migrated."""
@@ -83,6 +96,18 @@ class DatabaseService:
                 updated_at TEXT
             )
         """)
+        cursor.execute(
+            """CREATE INDEX IF NOT EXISTS idx_local_chats_user_pinned_updated
+               ON chats (user_email, is_pinned DESC, updated_at DESC)"""
+        )
+        cursor.execute(
+            """CREATE INDEX IF NOT EXISTS idx_local_messages_chat_created
+               ON messages (chat_id, created_at DESC, id DESC)"""
+        )
+        cursor.execute(
+            """CREATE INDEX IF NOT EXISTS idx_local_memories_user_created
+               ON memories (user_email, created_at DESC)"""
+        )
         conn.commit()
         conn.close()
 
@@ -115,7 +140,7 @@ class DatabaseService:
             }
 
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            async with self._http_client(timeout=5.0) as client:
                 checks = await asyncio.gather(*(
                     client.get(
                         f"{self.supabase_url}/rest/v1/{table}?select=id&limit=0",
@@ -234,7 +259,7 @@ class DatabaseService:
 
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.get(
                         f"{self.supabase_url}/rest/v1/chats?user_email=eq.{user_email}&order=is_pinned.desc,updated_at.desc",
                         headers=self.headers,
@@ -296,7 +321,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.post(
                         f"{self.supabase_url}/rest/v1/chats",
                         headers=self.headers,
@@ -335,7 +360,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.get(
                         f"{self.supabase_url}/rest/v1/chats?id=eq.{chat_id}&user_email=eq.{user_email}&limit=1",
                         headers=self.headers,
@@ -390,7 +415,7 @@ class DatabaseService:
 
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.patch(
                         f"{self.supabase_url}/rest/v1/chats?id=eq.{chat_id}&user_email=eq.{user_email}",
                         headers=self.headers,
@@ -443,7 +468,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.delete(
                         f"{self.supabase_url}/rest/v1/chats?id=eq.{chat_id}&user_email=eq.{user_email}",
                         headers=self.headers,
@@ -493,7 +518,7 @@ class DatabaseService:
                 query += "&order=created_at.desc,id.desc"
                 if bounded_limit is not None:
                     query += f"&limit={bounded_limit}"
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.get(
                         query,
                         headers=self.headers,
@@ -567,7 +592,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.post(
                         f"{self.supabase_url}/rest/v1/messages",
                         headers=self.headers,
@@ -617,7 +642,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     response = await client.delete(
                         f"{self.supabase_url}/rest/v1/messages?id=eq.{message_id}&chat_id=eq.{chat_id}",
                         headers=self.headers,
@@ -656,7 +681,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.get(
                         f"{self.supabase_url}/rest/v1/memories?user_email=eq.{user_email}&order=created_at.desc&limit=500",
                         headers=self.headers,
@@ -706,7 +731,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.post(
                         f"{self.supabase_url}/rest/v1/memories",
                         headers=self.headers,
@@ -745,7 +770,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     res = await client.delete(
                         f"{self.supabase_url}/rest/v1/memories?id=eq.{memory_id}&user_email=eq.{user_email}",
                         headers=self.headers,
@@ -788,7 +813,7 @@ class DatabaseService:
         await self.verify_supabase_tables()
         if self.supabase_ready:
             try:
-                async with httpx.AsyncClient(timeout=8.0) as client:
+                async with self._http_client(timeout=8.0) as client:
                     # Try using RPC if present, otherwise direct filter
                     rpc_res = await client.post(
                         f"{self.supabase_url}/rest/v1/rpc/search_user_messages",

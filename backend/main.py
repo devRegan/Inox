@@ -6,9 +6,10 @@ import json
 import logging
 import secrets
 import sys
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional
 
 # Ensure backend directory is in sys.path so imports resolve from any execution context
 BASE_DIR = Path(__file__).resolve().parent
@@ -29,20 +30,58 @@ from config import (
     SUPABASE_URL,
 )
 from database import db
-from groq_client import build_system_message, stream_groq_completion
+from groq_client import (
+    build_system_message,
+    set_http_client as set_groq_http_client,
+    stream_groq_completion,
+)
 from memory import auto_extract_and_learn, retrieve_relevant_memory_context
 from search import (
     execute_tavily_search,
     format_search_context,
     requested_image_count,
+    set_http_client as set_search_http_client,
     should_trigger_image_search,
     should_trigger_search,
 )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    supabase_client = httpx.AsyncClient(
+        timeout=8.0,
+        limits=httpx.Limits(max_connections=40, max_keepalive_connections=20),
+    )
+    groq_client = httpx.AsyncClient(
+        timeout=60.0,
+        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    )
+    search_client = httpx.AsyncClient(
+        timeout=10.0,
+        limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+    )
+    db.set_http_client(supabase_client)
+    set_groq_http_client(groq_client)
+    set_search_http_client(search_client)
+    app.state.supabase_http_client = supabase_client
+    try:
+        yield
+    finally:
+        db.set_http_client(None)
+        set_groq_http_client(None)
+        set_search_http_client(None)
+        await asyncio.gather(
+            supabase_client.aclose(),
+            groq_client.aclose(),
+            search_client.aclose(),
+        )
+
 
 app = FastAPI(
     title="Ionx AI Platform Backend",
     description="Backend API powering the Ionx AI Chatbot Workspace with Groq, Tavily, and Supabase.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 ALLOWED_FRONTEND_ORIGINS = {
     "http://localhost:3000",
@@ -60,7 +99,10 @@ app.add_middleware(
 )
 
 
-async def verify_supabase_access_token(access_token: str) -> str:
+async def verify_supabase_access_token(
+    access_token: str,
+    client: Optional[httpx.AsyncClient] = None,
+) -> str:
     api_key = SUPABASE_PUBLISHABLE_KEY or SUPABASE_SECRET_KEY
     if not SUPABASE_URL or not api_key:
         raise HTTPException(
@@ -69,13 +111,23 @@ async def verify_supabase_access_token(access_token: str) -> str:
         )
 
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        if client is None:
+            async with httpx.AsyncClient(timeout=5.0) as temporary_client:
+                response = await temporary_client.get(
+                    f"{SUPABASE_URL}/auth/v1/user",
+                    headers={
+                        "apikey": api_key,
+                        "Authorization": f"Bearer {access_token}",
+                    },
+                )
+        else:
             response = await client.get(
                 f"{SUPABASE_URL}/auth/v1/user",
                 headers={
                     "apikey": api_key,
                     "Authorization": f"Bearer {access_token}",
                 },
+                timeout=5.0,
             )
     except httpx.HTTPError as error:
         logging.warning("Could not verify Supabase access token: %s", error)
@@ -132,7 +184,10 @@ async def require_local_session(request: Request, call_next):
                 status_code=401,
             )
         try:
-            request.state.user_email = await verify_supabase_access_token(access_token)
+            request.state.user_email = await verify_supabase_access_token(
+                access_token,
+                getattr(request.app.state, "supabase_http_client", None),
+            )
         except HTTPException as error:
             return JSONResponse(
                 {"detail": error.detail},
