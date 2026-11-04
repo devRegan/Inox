@@ -8,6 +8,7 @@ import { addMemory, deleteMemory, fetchSupabaseStatus } from "@/lib/api";
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSignOut: () => void;
   memories: Memory[];
   onRefreshMemories: () => void;
   supabaseReady: boolean;
@@ -25,6 +26,7 @@ interface SettingsModalProps {
 export default function SettingsModal({
   isOpen,
   onClose,
+  onSignOut,
   memories,
   onRefreshMemories,
   supabaseReady,
@@ -829,6 +831,23 @@ export default function SettingsModal({
 
           </section>
         </div>
+
+        <footer className="flex shrink-0 flex-col gap-3 border-t border-white/10 bg-surface-container px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-on-surface">Signed in</p>
+            <p className="truncate text-xs text-on-surface-variant">{accountEmail}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="flex cursor-pointer items-center justify-center gap-2 self-start rounded-lg border border-error/30 px-3 py-2 text-sm font-medium text-error transition-colors hover:bg-error/10 sm:self-auto"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+              logout
+            </span>
+            Sign out
+          </button>
+        </footer>
       </div>
     </div>
   );

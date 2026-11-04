@@ -167,7 +167,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (authLoading || !authUser) return;
+    if (authLoading || !authUser?.id) return;
     let active = true;
     const timer = window.setTimeout(() => {
       if (active) void loadInitialData();
@@ -176,7 +176,7 @@ export default function Home() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [loadInitialData, authLoading, authUser]);
+  }, [loadInitialData, authLoading, authUser?.id]);
 
   useEffect(() => {
     if (!authUser) return;
@@ -840,7 +840,6 @@ export default function Home() {
         onToggleArchive={handleToggleArchive}
         onExportChat={handleExportChat}
         onOpenSettings={() => setSettingsModalOpen(true)}
-        onSignOut={() => void handleSignOut()}
         profile={profile}
         accountEmail={authUser.email || ""}
         isOpenMobile={mobileSidebarOpen}
@@ -887,6 +886,7 @@ export default function Home() {
         <SettingsModal
           isOpen={settingsModalOpen}
           onClose={() => setSettingsModalOpen(false)}
+          onSignOut={() => void handleSignOut()}
           memories={memories}
           onRefreshMemories={() => fetchMemories().then(setMemories)}
           supabaseReady={supabaseReady}

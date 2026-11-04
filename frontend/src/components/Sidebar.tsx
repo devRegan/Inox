@@ -16,7 +16,6 @@ interface SidebarProps {
   onToggleArchive: (chatId: string, currentArchived: boolean) => void;
   onExportChat: (chatId: string) => void;
   onOpenSettings: () => void;
-  onSignOut: () => void;
   profile: AccountProfile;
   accountEmail: string;
   isOpenMobile: boolean;
@@ -36,7 +35,6 @@ export default function Sidebar({
   onToggleArchive,
   onExportChat,
   onOpenSettings,
-  onSignOut,
   profile,
   accountEmail,
   isOpenMobile,
@@ -407,16 +405,6 @@ export default function Sidebar({
               >
                 <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
                   settings
-                </span>
-              </button>
-              <button
-                onClick={onSignOut}
-                aria-label="Sign out"
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface"
-                title="Sign out"
-              >
-                <span className="material-symbols-outlined !text-white bg-transparent text-[16px]">
-                  logout
                 </span>
               </button>
             </div>
