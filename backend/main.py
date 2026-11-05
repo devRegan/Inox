@@ -215,7 +215,6 @@ class CreateChatRequest(BaseModel):
 class UpdateChatRequest(BaseModel):
     title: Optional[str] = Field(None, max_length=200)
     is_pinned: Optional[bool] = None
-    is_archived: Optional[bool] = None
     model: Optional[str] = None
     system_prompt: Optional[str] = Field(None, max_length=12000)
 
@@ -227,9 +226,24 @@ class UpdateChatRequest(BaseModel):
         return model
 
 
+class TemporaryChatMessage(BaseModel):
+    id: Optional[str] = None
+    role: Literal["user", "assistant"]
+    content: str = Field(..., max_length=32000)
+
+
+class SavedTemporaryChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., max_length=32000)
+    sources: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
 class ChatStreamRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=32000, description="User message prompt")
     chat_id: Optional[str] = Field(None, description="Existing chat ID or None to start new")
+    temporary: bool = False
+    history: List[TemporaryChatMessage] = Field(default_factory=list, max_length=20)
     model: Optional[str] = DEFAULT_MODEL
     enable_web_search: Optional[bool] = True
     enable_memory: Optional[bool] = True
@@ -285,6 +299,19 @@ class CreateMemoryRequest(BaseModel):
     ] = "user_fact"
 
 
+class SaveTemporaryChatRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    model: str
+    messages: List[SavedTemporaryChatMessage] = Field(..., min_length=1, max_length=500)
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, model: str) -> str:
+        if model not in {item["id"] for item in AVAILABLE_MODELS}:
+            raise ValueError("Unsupported model")
+        return model
+
+
 # ----------------- Status & Models Endpoints -----------------
 
 
@@ -338,6 +365,36 @@ async def create_new_chat(payload: CreateChatRequest, request: Request):
         system_prompt=payload.system_prompt or "",
     )
     return chat
+
+
+@app.post("/api/chats/save-temporary")
+async def save_temporary_chat(payload: SaveTemporaryChatRequest, request: Request):
+    chat = await db.create_chat(
+        title=payload.title,
+        model=payload.model,
+        user_email=request.state.user_email,
+    )
+    saved_messages = []
+    try:
+        for message in payload.messages:
+            saved_messages.append(
+                await db.add_message(
+                    chat_id=chat["id"],
+                    role=message.role,
+                    content=message.content,
+                    sources=message.sources,
+                    metadata=message.metadata,
+                )
+            )
+    except Exception as error:
+        deleted = await db.delete_chat(chat["id"], user_email=request.state.user_email)
+        if not deleted:
+            logging.error("Could not clean up partially saved temporary chat %s", chat["id"])
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save the temporary chat. Please try again.",
+        ) from error
+    return {"chat": chat, "messages": saved_messages}
 
 
 @app.get("/api/chats/{chat_id}")
@@ -446,7 +503,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
     user_email = request.state.user_email
 
     async def generate_events():
-        chat_id = payload.chat_id
+        chat_id = payload.chat_id or ("temporary-chat" if payload.temporary else None)
         retry_message_id = payload.retry_message_id
         user_message_id: Optional[str] = None
 
@@ -455,7 +512,14 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             return
 
         # 1. Initialize or find chat
-        if not chat_id:
+        if payload.temporary:
+            if retry_message_id and not any(
+                message.id == retry_message_id and message.role == "assistant"
+                for message in payload.history
+            ):
+                yield f"data: {json.dumps({'type': 'error', 'message': 'This response can no longer be retried.'})}\n\n"
+                return
+        elif not chat_id:
             chat = await db.create_chat(
                 title=payload.message[:35] + ("..." if len(payload.message) > 35 else ""),
                 model=payload.model or DEFAULT_MODEL,
@@ -475,7 +539,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 )
                 existing_chat["model"] = payload.model
 
-        if retry_message_id:
+        if retry_message_id and not payload.temporary:
             existing_messages = await db.get_messages(chat_id)
             if (
                 len(existing_messages) < 2
@@ -503,7 +567,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 yield f"data: {json.dumps({'type': 'status', 'stage': 'memory_loaded', 'detail': f'Injected {m_cnt} memories & {p_cnt} past chat excerpts'})}\n\n"
 
         # Save the user message after memory lookup.
-        if not retry_message_id:
+        if not retry_message_id and not payload.temporary:
             saved_user_content = payload.message
             image_metadata: Dict[str, Any] = {}
             if payload.image_data:
@@ -558,10 +622,36 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 yield f"data: {json.dumps({'type': 'status', 'stage': 'search_completed', 'detail': result_detail})}\n\n"
 
         # Build conversation history for Groq
-        history_msgs = await db.get_messages(chat_id, limit=20)
+        if payload.temporary:
+            history_msgs = [message.model_dump() for message in payload.history]
+            if retry_message_id:
+                retry_index = next(
+                    (
+                        index
+                        for index, message in enumerate(history_msgs)
+                        if message.get("id") == retry_message_id
+                        and message.get("role") == "assistant"
+                    ),
+                    -1,
+                )
+                if (
+                    retry_index > 0
+                    and history_msgs[retry_index - 1].get("role") == "user"
+                    and history_msgs[retry_index - 1].get("content") == payload.message
+                ):
+                    history_msgs.pop(retry_index)
+                    history_msgs.pop(retry_index - 1)
+                elif retry_index >= 0:
+                    history_msgs.pop(retry_index)
+        else:
+            history_msgs = await db.get_messages(chat_id, limit=20)
         llm_messages: List[Dict[str, Any]] = []
 
-        chat_obj = await db.get_chat(chat_id, user_email=user_email)
+        chat_obj = (
+            None
+            if payload.temporary
+            else await db.get_chat(chat_id, user_email=user_email)
+        )
         custom_prompt = (
             payload.system_prompt
             if payload.system_prompt is not None
@@ -609,6 +699,18 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                     "content": message_content,
                 })
 
+        if payload.temporary:
+            current_content: Any = payload.message
+            if payload.image_data:
+                current_content = [
+                    {"type": "text", "text": payload.message},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": payload.image_data},
+                    },
+                ]
+            llm_messages.append({"role": "user", "content": current_content})
+
         # 6. Stream completion from Groq API
         yield f"data: {json.dumps({'type': 'status', 'stage': 'generating', 'detail': 'Generating response with Groq...'})}\n\n"
 
@@ -639,14 +741,16 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             return
 
         # 7. Persist assistant message in database
-        saved_msg = await db.add_message(
-            chat_id=chat_id,
-            role="assistant",
-            content=completed_text,
-            sources=sources_list,
-            metadata={"model": chosen_model, "has_search": bool(sources_list)},
-        )
-        if retry_message_id:
+        saved_msg = None
+        if not payload.temporary:
+            saved_msg = await db.add_message(
+                chat_id=chat_id,
+                role="assistant",
+                content=completed_text,
+                sources=sources_list,
+                metadata={"model": chosen_model, "has_search": bool(sources_list)},
+            )
+        if retry_message_id and not payload.temporary:
             await db.delete_message(
                 retry_message_id,
                 chat_id,
@@ -654,21 +758,29 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             )
 
         # 8. Background continuous learning: extract facts & insights into memories
-        task = asyncio.create_task(
-            auto_extract_and_learn(
-                user_message=payload.message,
-                assistant_message=completed_text,
-                chat_id=chat_id,
-                user_email=user_email,
+        if not payload.temporary:
+            task = asyncio.create_task(
+                auto_extract_and_learn(
+                    user_message=payload.message,
+                    assistant_message=completed_text,
+                    chat_id=chat_id,
+                    user_email=user_email,
+                )
             )
-        )
-        task.add_done_callback(_report_background_task_error)
+            task.add_done_callback(_report_background_task_error)
 
         # 9. Update chat title if first message
-        chat_obj = await db.get_chat(chat_id, user_email=user_email)
+        if not payload.temporary:
+            chat_obj = await db.get_chat(chat_id, user_email=user_email)
         chat_title = chat_obj.get("title", "New Conversation") if chat_obj else "New Conversation"
 
-        yield f"data: {json.dumps({'type': 'done', 'chat_id': chat_id, 'message_id': saved_msg['id'], 'title': chat_title})}\n\n"
+        done_event = {
+            "type": "done",
+            "chat_id": chat_id,
+            "message_id": saved_msg["id"] if saved_msg else None,
+            "title": chat_title,
+        }
+        yield f"data: {json.dumps(done_event)}\n\n"
 
     async def event_generator():
         try:

@@ -42,6 +42,12 @@ class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(updated["title"], "updated")
 
+    async def test_new_chat_is_saved_and_listed_immediately(self):
+        chat = await self.db.create_chat(title="New Conversation")
+
+        self.assertEqual((await self.db.get_chats())[0]["id"], chat["id"])
+        self.assertNotIn("is_archived", chat)
+
     async def test_local_lookup_indexes_are_created(self):
         connection = sqlite3.connect(self.db_path)
         try:

@@ -65,7 +65,6 @@ class DatabaseService:
                 title TEXT,
                 model TEXT,
                 is_pinned INTEGER DEFAULT 0,
-                is_archived INTEGER DEFAULT 0,
                 system_prompt TEXT DEFAULT '',
                 metadata TEXT DEFAULT '{}',
                 created_at TEXT,
@@ -212,7 +211,9 @@ class DatabaseService:
                             row[key] = json.loads(row[key])
                         except json.JSONDecodeError:
                             row[key] = {} if key == "metadata" else []
-                for key in ("is_pinned", "is_archived"):
+                if table == "chats":
+                    row.pop("is_archived", None)
+                for key in ("is_pinned",):
                     if key in row:
                         row[key] = bool(row[key])
                 if table == "memories" and row.get("chat_id") not in local_chat_ids:
@@ -285,7 +286,7 @@ class DatabaseService:
             for row in rows:
                 item = dict(row)
                 item["is_pinned"] = bool(item["is_pinned"])
-                item["is_archived"] = bool(item["is_archived"])
+                item.pop("is_archived", None)
                 try:
                     item["metadata"] = json.loads(item["metadata"] or "{}")
                 except json.JSONDecodeError:
@@ -311,7 +312,6 @@ class DatabaseService:
             "title": title,
             "model": model,
             "is_pinned": False,
-            "is_archived": False,
             "system_prompt": system_prompt,
             "metadata": {},
             "created_at": now_iso,
@@ -340,10 +340,10 @@ class DatabaseService:
         def save_chat():
             conn = sqlite3.connect(LOCAL_DB_PATH)
             conn.execute(
-                """INSERT INTO chats (id, user_email, title, model, is_pinned, is_archived, system_prompt, metadata, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO chats (id, user_email, title, model, is_pinned, system_prompt, metadata, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    chat_id, user_email, title, model, 0, 0, system_prompt,
+                    chat_id, user_email, title, model, 0, system_prompt,
                     json.dumps({}), now_iso, now_iso,
                 ),
             )
@@ -392,7 +392,7 @@ class DatabaseService:
             return None
         d = dict(row)
         d["is_pinned"] = bool(d["is_pinned"])
-        d["is_archived"] = bool(d["is_archived"])
+        d.pop("is_archived", None)
         try:
             d["metadata"] = json.loads(d["metadata"] or "{}")
         except json.JSONDecodeError:
@@ -406,7 +406,7 @@ class DatabaseService:
         user_email: str = DEFAULT_USER_EMAIL,
     ) -> Optional[Dict[str, Any]]:
         """Update chat details (title, pinned status, model, etc.)."""
-        allowed = {"title", "is_pinned", "is_archived", "model", "system_prompt", "metadata"}
+        allowed = {"title", "is_pinned", "model", "system_prompt", "metadata"}
         updates = {key: value for key, value in updates.items() if key in allowed}
         if not updates:
             return await self.get_chat(chat_id, user_email)

@@ -36,7 +36,6 @@ export interface Chat {
   title: string;
   model: string;
   is_pinned: boolean;
-  is_archived: boolean;
   system_prompt?: string;
   metadata?: Record<string, string | number | boolean | null>;
   created_at: string;

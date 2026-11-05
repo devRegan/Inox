@@ -34,6 +34,10 @@ interface ChatAreaProps {
     imageAttachment?: { dataUrl: string; name: string }
   ) => void;
   onNewChat: () => void;
+  isTemporaryChat: boolean;
+  onSaveTemporaryChat: () => void;
+  isSavingTemporaryChat: boolean;
+  temporaryChatSaveError: string | null;
   onOpenMobileSidebar: () => void;
   isStreaming: boolean;
   streamStatus: StreamStatus;
@@ -91,6 +95,10 @@ export default function ChatArea({
   onToggleMemory,
   onSendMessage,
   onNewChat,
+  isTemporaryChat,
+  onSaveTemporaryChat,
+  isSavingTemporaryChat,
+  temporaryChatSaveError,
   onOpenMobileSidebar,
   isStreaming,
   streamStatus,
@@ -385,13 +393,37 @@ export default function ChatArea({
             >
               <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">menu</span>
             </button>
-            {currentChatId && (
+            {isTemporaryChat ? (
+              <span className="truncate text-xs font-medium text-on-surface-variant">
+                Temporary chat
+              </span>
+            ) : currentChatId ? (
               <span className="truncate text-xs font-medium text-on-surface-variant">
                 {currentChatTitle}
               </span>
-            )}
+            ) : null}
           </div>
-
+          {isTemporaryChat && (
+            <div className="flex items-center gap-2">
+              {temporaryChatSaveError && (
+                <span role="alert" className="max-w-56 text-[10px] text-error">
+                  {temporaryChatSaveError}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onSaveTemporaryChat}
+                disabled={
+                  isSavingTemporaryChat ||
+                  isStreaming ||
+                  !messages.some((message) => message.role === "user")
+                }
+                className="rounded-md border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {isSavingTemporaryChat ? "Saving..." : "Save chat"}
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -425,7 +457,11 @@ export default function ChatArea({
               />
               <div className="space-y-1">
                 <h1 className="text-lg font-semibold text-on-surface">What can I help with?</h1>
-                <p className="text-sm text-on-surface-variant">Start a new conversation or choose one from your chat history.</p>
+                <p className="text-sm text-on-surface-variant">
+                  {isTemporaryChat
+                    ? "This chat is temporary and will not be saved unless you choose Save chat."
+                    : "Start a new conversation or choose one from your chat history."}
+                </p>
               </div>
             </div>
           ) : (

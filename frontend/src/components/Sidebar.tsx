@@ -10,10 +10,10 @@ interface SidebarProps {
   currentChatId: string | null;
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
+  onNewTemporaryChat: () => void;
   onDeleteChat: (chatId: string) => void;
   onUpdateChatTitle: (chatId: string, newTitle: string) => void;
   onTogglePin: (chatId: string, currentPinned: boolean) => void;
-  onToggleArchive: (chatId: string, currentArchived: boolean) => void;
   onExportChat: (chatId: string) => void;
   onOpenSettings: () => void;
   profile: AccountProfile;
@@ -29,10 +29,10 @@ export default function Sidebar({
   currentChatId,
   onSelectChat,
   onNewChat,
+  onNewTemporaryChat,
   onDeleteChat,
   onUpdateChatTitle,
   onTogglePin,
-  onToggleArchive,
   onExportChat,
   onOpenSettings,
   profile,
@@ -46,13 +46,28 @@ export default function Sidebar({
   const [activeMenuChatId, setActiveMenuChatId] = useState<string | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editTitleValue, setEditTitleValue] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
+  const [pinnedChatsOpen, setPinnedChatsOpen] = useState(true);
+  const [allChatsOpen, setAllChatsOpen] = useState(true);
 
   const filteredChats = chats.filter(
-    (chat) =>
-      Boolean(chat.is_archived) === showArchived &&
-      chat.title.toLowerCase().includes(searchQuery.toLowerCase())
+    (chat) => chat.title.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const chatSections = [
+    {
+      id: "pinned",
+      title: "Pinned",
+      open: pinnedChatsOpen,
+      onToggle: () => setPinnedChatsOpen((open) => !open),
+      chats: filteredChats.filter((chat) => chat.is_pinned),
+    },
+    {
+      id: "all",
+      title: "All",
+      open: allChatsOpen,
+      onToggle: () => setAllChatsOpen((open) => !open),
+      chats: filteredChats.filter((chat) => !chat.is_pinned),
+    },
+  ];
 
   const startEditing = (chat: Chat, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -81,7 +96,7 @@ export default function Sidebar({
 
       {/* Persistent Left Sidebar */}
       <aside
-        className={`ionx-sidebar-ui fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-white/5 select-none ${
+        className={`ionx-sidebar-ui fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between border-r border-white/5 select-none ${
           isOpenMobile ? "translate-x-0" : isOpenDesktop ? "-translate-x-full lg:translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -135,45 +150,57 @@ export default function Sidebar({
                 <span className="text-[11px] font-medium">New Chat</span>
               </div>
             </button>
+            <button
+              onClick={() => {
+                onNewTemporaryChat();
+                if (isOpenMobile) onCloseMobile();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors border border-white/5 cursor-pointer"
+              title="Start a temporary chat that is not saved unless you choose to save it"
+            >
+              <span className="material-symbols-outlined text-[14px]">
+                timer
+              </span>
+              <span className="text-[11px] font-medium">Temporary Chat</span>
+            </button>
 
             <div className="relative flex items-center">
               <span className="material-symbols-outlined !text-white bg-transparent absolute left-2.5 text-[15px]">
                 search
               </span>
               <input
-                className="w-full bg-surface-container-low pl-8 pr-3 py-1.5 rounded-md text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 border border-white/5 transition-colors"
+                className="w-full bg-surface-container-lowest pl-8 pr-3 py-1.5 rounded-md text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 border border-white/5 transition-colors"
                 placeholder="Search chats..."
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <button
-              type="button"
-              aria-pressed={showArchived}
-              onClick={() => setShowArchived((show) => !show)}
-              className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
-                showArchived
-                  ? "bg-surface-container-high text-on-surface"
-                  : "text-on-surface-variant hover:bg-surface-container-high/60 hover:text-on-surface"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[15px]">
-                {showArchived ? "arrow_back" : "archive"}
-              </span>
-              <span>{showArchived ? "Back to chats" : "Archived chats"}</span>
-              {!showArchived && (
-                <span className="ml-auto text-[10px] text-outline">
-                  {chats.filter((chat) => chat.is_archived).length}
-                </span>
-              )}
-            </button>
           </div>
 
           {/* Chat Navigation River - Clean Subtle Rounded-md Highlights */}
           <nav className="flex-1 overflow-y-auto px-space-md py-1 flex flex-col gap-1">
-            <div className="flex flex-col gap-1">
-              {filteredChats.map((chat) => {
+            <div className="flex flex-col gap-2">
+              {chatSections.map((section) => (
+                <section key={section.id}>
+                  <button
+                    type="button"
+                    aria-expanded={section.open}
+                    onClick={section.onToggle}
+                    className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left text-[11px] font-medium text-on-surface-variant hover:bg-surface-container-high/60 hover:text-on-surface"
+                  >
+                    <span
+                      className={`material-symbols-outlined text-[15px] transition-transform ${
+                        section.open ? "rotate-90" : ""
+                      }`}
+                    >
+                      chevron_right
+                    </span>
+                    <span>{section.title}</span>
+                  </button>
+                  {section.open && (
+                    <div className="mt-1 flex flex-col gap-1">
+                      {section.chats.map((chat) => {
                 const isActive = chat.id === currentChatId;
                 const isEditing = editingChatId === chat.id;
 
@@ -325,19 +352,6 @@ export default function Sidebar({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              onToggleArchive(chat.id, Boolean(chat.is_archived));
-                              setActiveMenuChatId(null);
-                            }}
-                            className="w-full text-left px-3 py-1.5 hover:bg-surface-bright flex items-center gap-2 cursor-pointer"
-                          >
-                            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
-                              {chat.is_archived ? "unarchive" : "archive"}
-                            </span>
-                            <span>{chat.is_archived ? "Restore" : "Archive"}</span>
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
                               onDeleteChat(chat.id);
                               setActiveMenuChatId(null);
                             }}
@@ -353,11 +367,15 @@ export default function Sidebar({
                     )}
                   </div>
                 );
-              })}
+                      })}
+                    </div>
+                  )}
+                </section>
+              ))}
 
               {filteredChats.length === 0 && (
                 <div className="py-8 text-center text-xs text-outline font-body-sm">
-                  {showArchived ? "No archived conversations." : "No conversations yet."}
+                  {searchQuery ? "No matching conversations." : "No conversations yet."}
                 </div>
               )}
             </div>
@@ -365,7 +383,7 @@ export default function Sidebar({
         </div>
 
         {/* Bottom Profile Footer: Single Clean Regan Dev Account Card (NO OVERLAPS) */}
-        <div className="p-space-md border-t border-white/[0.04] bg-surface-container-lowest">
+        <div className="p-space-md border-t border-white/[0.04] bg-surface-container-low">
           <div className="flex items-center justify-between gap-2">
             <div
               className="flex items-center gap-2.5 min-w-0 flex-1"

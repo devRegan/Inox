@@ -20,6 +20,7 @@ import {
   StreamStatus,
 } from "@/types";
 import {
+  createChat,
   deleteChat,
   apiFetch,
   fetchChatDetails,
@@ -28,6 +29,7 @@ import {
   fetchMemories,
   fetchModels,
   fetchSupabaseStatus,
+  saveTemporaryChat,
   updateChat,
 } from "@/lib/api";
 
@@ -39,6 +41,9 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState(true);
   const [chats, setChats] = useState<Chat[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
+  const [isTemporaryChat, setIsTemporaryChat] = useState(false);
+  const [isSavingTemporaryChat, setIsSavingTemporaryChat] = useState(false);
+  const [temporaryChatSaveError, setTemporaryChatSaveError] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
@@ -74,6 +79,9 @@ export default function Home() {
   const [currentStreamSources, setCurrentStreamSources] = useState<SourceCitation[]>([]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const chatCreationRef = useRef<Promise<Chat> | null>(null);
+  const newChatRequestIdRef = useRef(0);
+  const temporaryChatIdRef = useRef<string | null>(null);
   const currentChatIdRef = useRef<string | null>(null);
   const streamContentRef = useRef("");
   const streamFrameRef = useRef<number | null>(null);
@@ -377,6 +385,9 @@ export default function Home() {
 
   const handleSelectChat = async (chatId: string) => {
     if (isStreaming) return;
+    setIsTemporaryChat(false);
+    setTemporaryChatSaveError(null);
+    temporaryChatIdRef.current = null;
     currentChatIdRef.current = chatId;
     setCurrentChatId(chatId);
     try {
@@ -393,10 +404,128 @@ export default function Home() {
 
   const handleNewChat = () => {
     if (isStreaming) return;
+    const requestId = ++newChatRequestIdRef.current;
+    setIsTemporaryChat(false);
+    setTemporaryChatSaveError(null);
+    temporaryChatIdRef.current = null;
     currentChatIdRef.current = null;
     setCurrentChatId(null);
     setMessages([]);
     setHasOlderMessages(false);
+
+    const creation = createChat("New Conversation", selectedModel)
+      .then((chat) => {
+        setChats((previous) =>
+          [
+            chat,
+            ...previous.filter((existing) => existing.id !== chat.id),
+          ].sort((a, b) => {
+            if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+            return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+          })
+        );
+        if (
+          requestId === newChatRequestIdRef.current &&
+          currentChatIdRef.current === null
+        ) {
+          currentChatIdRef.current = chat.id;
+          setCurrentChatId(chat.id);
+        }
+        return chat;
+      })
+      .catch((error: unknown) => {
+        console.error("Could not create chat:", error);
+        throw error;
+      });
+    chatCreationRef.current = creation;
+    void creation.then(
+      () => {
+        if (chatCreationRef.current === creation) chatCreationRef.current = null;
+      },
+      () => {
+        if (chatCreationRef.current === creation) chatCreationRef.current = null;
+      }
+    );
+  };
+
+  const handleNewTemporaryChat = () => {
+    if (isStreaming) return;
+    ++newChatRequestIdRef.current;
+    setIsTemporaryChat(true);
+    setTemporaryChatSaveError(null);
+    temporaryChatIdRef.current = crypto.randomUUID();
+    currentChatIdRef.current = null;
+    setCurrentChatId(null);
+    setMessages([]);
+    setHasOlderMessages(false);
+  };
+
+  const handleSaveTemporaryChat = async () => {
+    if (!isTemporaryChat || isSavingTemporaryChat) return;
+    const saveableMessages = messages.filter(
+      (message): message is Message & { role: "user" | "assistant" } =>
+        (message.role === "user" || message.role === "assistant") &&
+        !message.id.startsWith("warning-") &&
+        !message.id.startsWith("err-")
+    );
+    if (!saveableMessages.some((message) => message.role === "user")) return;
+
+    const firstPrompt = saveableMessages
+      .find((message) => message.role === "user")
+      ?.content.trim();
+    if (!firstPrompt) return;
+    const title = firstPrompt.slice(0, 35) + (firstPrompt.length > 35 ? "..." : "");
+    setIsSavingTemporaryChat(true);
+    setTemporaryChatSaveError(null);
+    try {
+      const saved = await saveTemporaryChat(
+        title || "Temporary Conversation",
+        selectedModel,
+        saveableMessages.map((message) => ({
+          role: message.role,
+          content:
+            message.role === "user" && message.imageName
+              ? `${message.content}\n\n[Image attached: ${message.imageName}]`
+              : message.content,
+          sources: message.sources,
+          metadata: message.imageName
+            ? {
+                attachment: {
+                  name: message.imageName,
+                  type: "image",
+                },
+              }
+            : message.metadata ?? {},
+        }))
+      );
+      setChats((previous) =>
+        [
+          saved.chat,
+          ...previous.filter((chat) => chat.id !== saved.chat.id),
+        ].sort((a, b) => {
+          if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+          return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+        })
+      );
+      setMessages(
+        saved.messages.map((savedMessage, index) => ({
+          ...savedMessage,
+          imagePreview: saveableMessages[index]?.imagePreview,
+          imageName: saveableMessages[index]?.imageName,
+        }))
+      );
+      temporaryChatIdRef.current = null;
+      currentChatIdRef.current = saved.chat.id;
+      setCurrentChatId(saved.chat.id);
+      setIsTemporaryChat(false);
+    } catch (error) {
+      console.error("Could not save temporary chat:", error);
+      setTemporaryChatSaveError(
+        error instanceof Error ? error.message : "Could not save temporary chat."
+      );
+    } finally {
+      setIsSavingTemporaryChat(false);
+    }
   };
 
   const handleLoadOlderMessages = async () => {
@@ -513,27 +642,6 @@ export default function Home() {
     }
   };
 
-  const handleToggleArchive = async (chatId: string, currentArchived: boolean) => {
-    try {
-      await updateChat(chatId, { is_archived: !currentArchived });
-      setChats((previous) =>
-        previous.map((chat) =>
-          chat.id === chatId ? { ...chat, is_archived: !currentArchived } : chat
-        )
-      );
-      if (!currentArchived && currentChatId === chatId) {
-        const nextChat = chats.find((chat) => chat.id !== chatId && !chat.is_archived);
-        if (nextChat) {
-          await handleSelectChat(nextChat.id);
-        } else {
-          handleNewChat();
-        }
-      }
-    } catch (error) {
-      console.error("Could not update chat archive status:", error);
-    }
-  };
-
   const handleSaveChatSystemPrompt = async (systemPrompt: string) => {
     if (!currentChatId) return;
     const chatId = currentChatId;
@@ -575,6 +683,7 @@ export default function Home() {
     imageAttachment?: { dataUrl: string; name: string }
   ) => {
     if (!text.trim() || isStreaming) return;
+    const sendingTemporaryChat = isTemporaryChat;
     if (!retryMessageId) {
       const tempUserMsg: Message = {
         id: `temp-${Date.now()}`,
@@ -595,42 +704,74 @@ export default function Home() {
     setCurrentStreamSources([]);
     setStreamStatus({ stage: "idle", detail: "Initializing Ionx reasoning..." });
 
-    const activeChat = currentChatId
-      ? chats.find((chat) => chat.id === currentChatId)
-      : undefined;
-    if (
-      !retryMessageId &&
-      currentChatId &&
-      messages.length === 0 &&
-      activeChat?.title === "New Conversation"
-    ) {
-      const trimmedText = text.trim();
-      const title = trimmedText.slice(0, 35) + (trimmedText.length > 35 ? "..." : "");
-      try {
-        await updateChat(currentChatId, { title });
-        setChats((previous) =>
-          previous.map((chat) => chat.id === currentChatId ? { ...chat, title } : chat)
-        );
-      } catch (error) {
-        console.error("Could not name the new chat:", error);
-      }
-    }
-
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
 
-    let activeChatId = currentChatId;
+    let activeChatId = currentChatIdRef.current;
     let accumulatedText = "";
     let capturedSources: SourceCitation[] = [];
     let userMessageSaved = Boolean(retryMessageId);
 
     try {
+      let newlyCreatedChat: Chat | undefined;
+      if (!sendingTemporaryChat && !activeChatId && chatCreationRef.current) {
+        newlyCreatedChat = await chatCreationRef.current;
+        activeChatId = newlyCreatedChat.id;
+      }
+      if (abortController.signal.aborted) {
+        throw new DOMException("The operation was aborted.", "AbortError");
+      }
+
+      const activeChat = activeChatId
+        ? chats.find((chat) => chat.id === activeChatId) ?? newlyCreatedChat
+        : undefined;
+      if (
+        !sendingTemporaryChat &&
+        !retryMessageId &&
+        activeChatId &&
+        messages.length === 0 &&
+        activeChat?.title === "New Conversation"
+      ) {
+        const trimmedText = text.trim();
+        const title = trimmedText.slice(0, 35) + (trimmedText.length > 35 ? "..." : "");
+        try {
+          const chatId = activeChatId;
+          await updateChat(chatId, { title });
+          setChats((previous) =>
+            previous.map((chat) => (chat.id === chatId ? { ...chat, title } : chat))
+          );
+        } catch (error) {
+          console.error("Could not name the new chat:", error);
+        }
+      }
+
       const response = await apiFetch(`${BACKEND_URL}/api/chat/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text,
-          chat_id: activeChatId,
+          chat_id: sendingTemporaryChat
+            ? temporaryChatIdRef.current
+            : activeChatId,
+          temporary: sendingTemporaryChat,
+          history: sendingTemporaryChat
+            ? messages
+                .filter(
+                  (message): message is Message & { role: "user" | "assistant" } =>
+                    (message.role === "user" || message.role === "assistant") &&
+                    !message.id.startsWith("warning-") &&
+                    !message.id.startsWith("err-")
+                )
+                .slice(-20)
+                .map((message) => ({
+                  id: message.id,
+                  role: message.role,
+                  content:
+                    message.role === "user" && message.imageName
+                      ? `${message.content}\n\n[Image attached: ${message.imageName}]`
+                      : message.content,
+                }))
+            : [],
           model: selectedModel,
           enable_web_search: enableWebSearch,
           enable_memory: enableMemory,
@@ -768,11 +909,13 @@ export default function Home() {
                 );
               }
 
-              fetchMemories()
-                .then(setMemories)
-                .catch((error: unknown) =>
-                  console.warn("Could not refresh memories:", error)
-                );
+              if (!sendingTemporaryChat) {
+                fetchMemories()
+                  .then(setMemories)
+                  .catch((error: unknown) =>
+                    console.warn("Could not refresh memories:", error)
+                  );
+              }
             }
           } catch (e) {
             console.error("Error parsing SSE JSON chunk:", e);
@@ -802,7 +945,9 @@ export default function Home() {
           id: `err-${Date.now()}`,
           chat_id: activeChatId || "",
           role: "assistant",
-          content: `⚠️ **Connection Error**: Could not reach Ionx backend at ${BACKEND_URL}. Ensure the FastAPI server is running on port 8000.`,
+          content: activeChatId
+            ? `⚠️ **Connection Error**: Could not reach Ionx backend at ${BACKEND_URL}. Ensure the FastAPI server is running on port 8000.`
+            : `⚠️ **Could not start chat:** ${err instanceof Error ? err.message : "The request failed."}`,
           created_at: new Date().toISOString(),
         };
         setMessages((prev) => [...prev, errorMsg]);
@@ -842,10 +987,10 @@ export default function Home() {
         currentChatId={currentChatId}
         onSelectChat={handleSelectChat}
         onNewChat={handleNewChat}
+        onNewTemporaryChat={handleNewTemporaryChat}
         onDeleteChat={handleDeleteChat}
         onUpdateChatTitle={handleUpdateChatTitle}
         onTogglePin={handleTogglePin}
-        onToggleArchive={handleToggleArchive}
         onExportChat={handleExportChat}
         onOpenSettings={() => setSettingsModalOpen(true)}
         profile={profile}
@@ -881,6 +1026,10 @@ export default function Home() {
         onToggleMemory={() => setEnableMemory((enabled) => !enabled)}
         onSendMessage={handleSendMessage}
         onNewChat={handleNewChat}
+        isTemporaryChat={isTemporaryChat}
+        onSaveTemporaryChat={() => void handleSaveTemporaryChat()}
+        isSavingTemporaryChat={isSavingTemporaryChat}
+        temporaryChatSaveError={temporaryChatSaveError}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
         isStreaming={isStreaming}
         streamStatus={streamStatus}

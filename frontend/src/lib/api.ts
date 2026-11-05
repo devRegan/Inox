@@ -1,4 +1,11 @@
-import { Chat, ChatDetails, Memory, Message, ModelInfo } from "@/types";
+import {
+  Chat,
+  ChatDetails,
+  Memory,
+  Message,
+  ModelInfo,
+  SourceCitation,
+} from "@/types";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 const BACKEND_URL =
@@ -79,6 +86,38 @@ export async function fetchChats(): Promise<Chat[]> {
   if (!res.ok) throw new Error("Failed to fetch chats");
   const data = await res.json();
   return data.chats || [];
+}
+
+export async function createChat(
+  title: string,
+  model: string
+): Promise<Chat> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe({ title, model }),
+  });
+  if (!res.ok) throw new Error("Failed to create chat");
+  return res.json();
+}
+
+export async function saveTemporaryChat(
+  title: string,
+  model: string,
+  messages: Array<{
+    role: "user" | "assistant";
+    content: string;
+    sources?: SourceCitation[];
+    metadata?: Record<string, unknown>;
+  }>
+): Promise<{ chat: Chat; messages: Message[] }> {
+  const res = await apiFetch(`${BACKEND_URL}/api/chats/save-temporary`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe({ title, model, messages }),
+  });
+  if (!res.ok) throw new Error("Failed to save temporary chat");
+  return res.json();
 }
 
 export async function fetchChatDetails(

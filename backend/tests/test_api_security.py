@@ -91,8 +91,8 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(blocked.status_code, 400)
 
-    def test_chat_archive_and_response_preferences_are_validated(self):
-        self.assertTrue(UpdateChatRequest(is_archived=True).is_archived)
+    def test_chat_updates_and_response_preferences_are_validated(self):
+        self.assertNotIn("is_archived", UpdateChatRequest.model_fields)
         request = ChatStreamRequest(
             message="Explain this briefly",
             response_tone="explanatory",
@@ -100,6 +100,85 @@ class LocalApiSecurityTests(unittest.TestCase):
         )
         self.assertEqual(request.response_tone, "explanatory")
         self.assertEqual(request.response_length, "concise")
+
+    def test_temporary_chat_stream_does_not_persist_messages(self):
+        captured_messages = {}
+
+        async def fake_stream(messages, model):
+            captured_messages["messages"] = messages
+            yield "Temporary answer."
+
+        chat_id = "temporary-session-id"
+        with (
+            patch("main.db.create_chat", new=AsyncMock()) as create_chat,
+            patch("main.db.get_chat", new=AsyncMock()) as get_chat,
+            patch("main.db.add_message", new=AsyncMock()) as add_message,
+            patch("main.db.get_messages", new=AsyncMock()) as get_messages,
+            patch("main.db.delete_message", new=AsyncMock()) as delete_message,
+            patch("main.stream_groq_completion", side_effect=fake_stream),
+            patch("main.should_trigger_search", return_value=False),
+            patch("main.auto_extract_and_learn", new=AsyncMock()) as learn,
+        ):
+            response = self.client.post(
+                "/api/chat/stream",
+                headers=self.auth_headers,
+                json={
+                    "message": "Current question",
+                    "chat_id": chat_id,
+                    "temporary": True,
+                    "enable_memory": False,
+                    "enable_web_search": False,
+                    "history": [
+                        {"id": "u1", "role": "user", "content": "Earlier question"},
+                        {"id": "a1", "role": "assistant", "content": "Earlier answer"},
+                    ],
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(f'"chat_id": "{chat_id}"', response.text)
+        self.assertEqual(
+            [message["content"] for message in captured_messages["messages"][1:]],
+            ["Earlier question", "Earlier answer", "Current question"],
+        )
+        create_chat.assert_not_awaited()
+        get_chat.assert_not_awaited()
+        add_message.assert_not_awaited()
+        get_messages.assert_not_awaited()
+        delete_message.assert_not_awaited()
+        learn.assert_not_awaited()
+
+    def test_saving_temporary_chat_persists_conversation_on_request(self):
+        chat = {
+            "id": "saved-chat",
+            "title": "Saved conversation",
+            "model": "openai/gpt-oss-120b",
+        }
+        saved_messages = [
+            {"id": "message-1", "role": "user", "content": "Hello"},
+            {"id": "message-2", "role": "assistant", "content": "Hi"},
+        ]
+        with (
+            patch("main.db.create_chat", new=AsyncMock(return_value=chat)) as create_chat,
+            patch("main.db.add_message", new=AsyncMock(side_effect=saved_messages)) as add_message,
+        ):
+            response = self.client.post(
+                "/api/chats/save-temporary",
+                headers=self.auth_headers,
+                json={
+                    "title": "Saved conversation",
+                    "model": "openai/gpt-oss-120b",
+                    "messages": [
+                        {"role": "user", "content": "Hello"},
+                        {"role": "assistant", "content": "Hi"},
+                    ],
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"chat": chat, "messages": saved_messages})
+        create_chat.assert_awaited_once()
+        self.assertEqual(add_message.await_count, 2)
 
     def test_image_attachment_requires_supported_base64_image(self):
         image_bytes = b"\x89PNG\r\n\x1a\n" + b"test-image"
