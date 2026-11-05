@@ -111,7 +111,7 @@ export default function Sidebar({
                 width={24}
                 height={24}
               />
-              <span className="text-sm font-semibold tracking-tight text-on-surface">
+              <span className="text-base font-semibold tracking-tight text-on-surface">
                 Ionx
               </span>
             </div>
@@ -134,47 +134,51 @@ export default function Sidebar({
             </div>
           </div>
 
-          {/* New Chat & Search Input Cluster */}
-          <div className="p-space-md flex flex-col gap-2">
+          {/* Chat actions and search */}
+          <div className="p-space-md">
+            <div className="flex items-center gap-1.5">
             <button
               onClick={() => {
                 onNewChat();
                 if (isOpenMobile) onCloseMobile();
               }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-surface-container-high hover:bg-surface-bright text-on-surface transition-colors shadow-sm border border-white/5 cursor-pointer group"
+              title="New Chat"
+              aria-label="New Chat"
+              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-md bg-surface-container-high px-2 text-on-surface transition-colors hover:bg-surface-bright border border-white/5 cursor-pointer"
             >
-              <div className="flex items-center gap-1.5">
-                <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
-                  add
-                </span>
-                <span className="text-[11px] font-medium">New Chat</span>
-              </div>
+              <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
+                add
+              </span>
+              <span className="truncate text-[10px] font-medium">New</span>
             </button>
             <button
               onClick={() => {
                 onNewTemporaryChat();
                 if (isOpenMobile) onCloseMobile();
               }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors border border-white/5 cursor-pointer"
+              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-md border border-white/5 bg-surface-container-high px-2 text-on-surface-variant transition-colors hover:bg-surface-bright hover:text-on-surface cursor-pointer"
               title="Start a temporary chat that is not saved unless you choose to save it"
+              aria-label="Temporary Chat"
             >
               <span className="material-symbols-outlined text-[14px]">
                 timer
               </span>
-              <span className="text-[11px] font-medium">Temporary Chat</span>
+              <span className="truncate text-[10px] font-medium">Temp</span>
             </button>
 
-            <div className="relative flex items-center">
-              <span className="material-symbols-outlined !text-white bg-transparent absolute left-2.5 text-[15px]">
+            <div className="relative flex h-9 min-w-0 flex-1 items-center">
+              <span className="material-symbols-outlined !text-white bg-transparent absolute left-1.5 text-[14px]">
                 search
               </span>
               <input
-                className="w-full bg-surface-container-lowest pl-8 pr-3 py-1.5 rounded-md text-xs text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 border border-white/5 transition-colors"
-                placeholder="Search chats..."
+                className="h-full w-0 min-w-0 flex-1 rounded-md border border-white/5 bg-surface-container-high pl-6 pr-1 text-[11px] text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 transition-colors"
+                placeholder="Search"
+                aria-label="Search chats"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+            </div>
             </div>
           </div>
 
