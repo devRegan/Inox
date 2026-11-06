@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, field_validator
 from config import (
     AVAILABLE_MODELS,
     DEFAULT_MODEL,
+    FRONTEND_URL,
     SUPABASE_PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY,
     SUPABASE_URL,
@@ -87,6 +88,8 @@ ALLOWED_FRONTEND_ORIGINS = {
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 }
+if FRONTEND_URL:
+    ALLOWED_FRONTEND_ORIGINS.add(FRONTEND_URL)
 SESSION_TOKEN = secrets.token_urlsafe(32)
 
 # Enable CORS for Next.js frontend (default port 3000 and any local port)

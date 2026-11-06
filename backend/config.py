@@ -15,6 +15,7 @@ SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "").rstrip("/")
 
 DEFAULT_USER_EMAIL = os.getenv("IONX_USER_EMAIL", "reganddev@gmail.com")
 DEFAULT_USER_NAME = os.getenv("IONX_USER_NAME", "Regan")

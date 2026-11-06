@@ -83,6 +83,15 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 
 Use the project's publishable key only. Never put a Supabase secret/service-role key in a `NEXT_PUBLIC_*` variable.
 
+### Render deployment
+
+Deploy the backend and frontend as separate Render web services. Set
+`FRONTEND_URL` on the backend to the frontend service's exact public origin,
+for example `https://ionx-frontend.onrender.com` (without a trailing slash).
+The backend uses this value for CORS and to allow the frontend to establish its
+session. Set `NEXT_PUBLIC_BACKEND_URL` on the frontend to the backend service's
+public URL. Keep backend API secrets only in the backend service environment.
+
 ---
 
 ## 🗄️ Supabase PostgreSQL Setup

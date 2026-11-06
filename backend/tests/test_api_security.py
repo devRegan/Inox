@@ -67,6 +67,17 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["token"], SESSION_TOKEN)
 
+    def test_session_token_allows_configured_frontend_origin(self):
+        frontend_origin = "https://ionx-frontend.onrender.com"
+        allowed_origins = {"http://localhost:3000", frontend_origin}
+        with patch("main.ALLOWED_FRONTEND_ORIGINS", allowed_origins):
+            response = self.client.get(
+                "/api/session",
+                headers={"Origin": frontend_origin},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["token"], SESSION_TOKEN)
+
     def test_cors_preflight_allows_only_local_frontend(self):
         allowed = self.client.options(
             "/api/models",
