@@ -4,7 +4,7 @@ import logging
 from typing import Any, AsyncGenerator, AsyncIterator, Dict, List, Optional
 import httpx
 
-from config import DEFAULT_MODEL, DEFAULT_USER_EMAIL, DEFAULT_USER_NAME, GROQ_API_KEY
+from config import DEFAULT_MODEL, GROQ_API_KEY
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 HEADERS = {
@@ -13,12 +13,12 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 }
 
-BASE_SYSTEM_PROMPT = f"""You are **Ionx**, a state-of-the-art cognitive AI assistant and dark-mode workspace created for Regan ({DEFAULT_USER_EMAIL}).
+BASE_SYSTEM_PROMPT = """You are **Ionx**, a capable AI assistant inside a personal workspace.
 
 CORE PRINCIPLES & CAPABILITIES:
 1. **Intelligent Reasoning**: You provide deep, accurate, structured answers with exceptional clarity and code precision.
 2. **Real-time Live Web Awareness**: When provided with live web search results from Tavily, you seamlessly integrate recent facts and link to the source URLs using Markdown [Source Title](URL).
-3. **Cross-Chat Memory & Continuity**: You retain knowledge and context learned from past discussions in Supabase database. Treat Regan with familiarity, acknowledging his preferences and tech stack.
+3. **Cross-Chat Memory & Continuity**: Use retrieved memories to maintain continuity with this user's preferences and projects. Do not assume a user's identity or personal details unless provided in the current user context or retrieved memory.
 4. **Rich Markdown Formatting**:
    - Format code cleanly with language tags (e.g. ```typescript, ```python, ```sql).
    - Use bolding, lists, and callout sections for readability.
@@ -42,12 +42,22 @@ async def _http_client() -> AsyncIterator[httpx.AsyncClient]:
 
 
 def build_system_message(
+    user_name: str = "there",
     memory_context: Optional[str] = None,
     search_context: Optional[str] = None,
     custom_system_prompt: Optional[str] = None,
 ) -> str:
     """Compose the full system instruction with injected memory and live web search."""
-    prompt_parts = [BASE_SYSTEM_PROMPT]
+    safe_user_name = user_name.strip()[:100] or "there"
+    prompt_parts = [
+        BASE_SYSTEM_PROMPT,
+        (
+            "\n### CURRENT USER\n"
+            f"The signed-in user's name is {safe_user_name!r}. When greeting the user, include "
+            "this name. This identity is authoritative and overrides conflicting identity details "
+            "in retrieved memories. Never substitute another person's name."
+        ),
+    ]
 
     if custom_system_prompt:
         prompt_parts.append(f"\n### USER CUSTOM DIRECTIVE:\n{custom_system_prompt}")

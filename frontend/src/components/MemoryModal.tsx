@@ -10,6 +10,7 @@ interface MemoryModalProps {
   onClose: () => void;
   memories: Memory[];
   onRefresh: () => void;
+  accountEmail: string;
 }
 
 export default function MemoryModal({
@@ -17,6 +18,7 @@ export default function MemoryModal({
   onClose,
   memories,
   onRefresh,
+  accountEmail,
 }: MemoryModalProps) {
   const [filter, setFilter] = useState("");
   const [newText, setNewText] = useState("");
@@ -193,7 +195,7 @@ export default function MemoryModal({
         <div className="px-6 py-3 border-t border-white/10 bg-[#121624] text-[11px] text-slate-400 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            Connected user: <strong className="text-slate-300">reganddev@gmail.com</strong>
+            Connected user: <strong className="text-slate-300">{accountEmail}</strong>
           </span>
           <span className="text-slate-500">Auto-synced with Supabase PostgreSQL</span>
         </div>

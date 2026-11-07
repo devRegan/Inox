@@ -53,7 +53,7 @@ export default function Home() {
   const [enableWebSearch, setEnableWebSearch] = useState<boolean>(false);
   const [enableMemory, setEnableMemory] = useState<boolean>(true);
   const [profile, setProfile] = useState<AccountProfile>({
-    displayName: "Regan Dev",
+    displayName: "Your profile",
     role: "",
     company: "",
     location: "",

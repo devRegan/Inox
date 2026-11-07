@@ -108,6 +108,7 @@ app.add_middleware(
 class VerifiedSupabaseUser(NamedTuple):
     id: str
     email: str
+    name: str
 
 
 async def verify_supabase_access_token(
@@ -169,6 +170,7 @@ async def verify_supabase_access_token(
 
     user_id = user.get("id") if isinstance(user, dict) else None
     email = user.get("email") if isinstance(user, dict) else None
+    metadata = user.get("user_metadata") if isinstance(user, dict) else None
     if not isinstance(user_id, str) or not user_id:
         raise HTTPException(
             status_code=401,
@@ -179,7 +181,16 @@ async def verify_supabase_access_token(
             status_code=401,
             detail="A verified email address is required for this workspace.",
         )
-    return VerifiedSupabaseUser(id=user_id, email=email)
+    name = None
+    if isinstance(metadata, dict):
+        for key in ("full_name", "name", "display_name"):
+            candidate = metadata.get(key)
+            if isinstance(candidate, str) and candidate.strip():
+                name = candidate.strip()[:100]
+                break
+    if not name:
+        name = email.partition("@")[0]
+    return VerifiedSupabaseUser(id=user_id, email=email, name=name)
 
 
 @app.middleware("http")
@@ -207,6 +218,7 @@ async def require_local_session(request: Request, call_next):
             )
             request.state.user_email = user.email
             request.state.user_id = user.id
+            request.state.user_name = user.name
         except HTTPException as error:
             return JSONResponse(
                 {"detail": error.detail},
@@ -766,6 +778,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             part for part in (custom_prompt, *response_preferences) if part
         )
         system_instruction = build_system_message(
+            user_name=request.state.user_name,
             memory_context=memory_context_str if payload.enable_memory else None,
             search_context=search_context_str,
             custom_system_prompt=custom_prompt,

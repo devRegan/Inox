@@ -18,7 +18,6 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "").rstrip("/")
 
 DEFAULT_USER_EMAIL = os.getenv("IONX_USER_EMAIL", "reganddev@gmail.com")
-DEFAULT_USER_NAME = os.getenv("IONX_USER_NAME", "Regan")
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 AVAILABLE_MODELS = [

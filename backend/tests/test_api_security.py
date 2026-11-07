@@ -15,6 +15,7 @@ from main import (
     VerifiedSupabaseUser,
     app,
     db,
+    verify_supabase_access_token,
 )
 
 
@@ -27,6 +28,7 @@ class LocalApiSecurityTests(unittest.TestCase):
                 return_value=VerifiedSupabaseUser(
                     id="alice-user-id",
                     email="alice@example.com",
+                    name="Alice",
                 )
             ),
         )
@@ -231,6 +233,8 @@ class LocalApiSecurityTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(f'"chat_id": "{chat_id}"', response.text)
+        self.assertIn("Alice", captured_messages["messages"][0]["content"])
+        self.assertNotIn("Regan", captured_messages["messages"][0]["content"])
         self.assertEqual(
             [message["content"] for message in captured_messages["messages"][1:]],
             ["Earlier question", "Earlier answer", "Current question"],
@@ -350,6 +354,51 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(image_message["role"], "user")
         self.assertEqual(image_message["content"][0]["text"], "What is in this image?")
         self.assertEqual(image_message["content"][1]["image_url"]["url"], image_data)
+
+
+class SupabaseUserIdentityTests(unittest.IsolatedAsyncioTestCase):
+    async def test_verified_user_name_comes_from_auth_metadata(self):
+        response = SimpleNamespace(
+            status_code=200,
+            is_success=True,
+            json=lambda: {
+                "id": "named-user-id",
+                "email": "alex@example.com",
+                "user_metadata": {"full_name": "Alex Morgan"},
+            },
+        )
+        client = SimpleNamespace(get=AsyncMock(return_value=response))
+
+        with (
+            patch("main.SUPABASE_URL", "https://supabase.example"),
+            patch("main.SUPABASE_PUBLISHABLE_KEY", "publishable-test-key"),
+        ):
+            user = await verify_supabase_access_token("access-token", client)
+
+        self.assertEqual(
+            user,
+            VerifiedSupabaseUser("named-user-id", "alex@example.com", "Alex Morgan"),
+        )
+
+    async def test_verified_user_name_falls_back_to_email_prefix(self):
+        response = SimpleNamespace(
+            status_code=200,
+            is_success=True,
+            json=lambda: {
+                "id": "nameless-user-id",
+                "email": "alex@example.com",
+                "user_metadata": {},
+            },
+        )
+        client = SimpleNamespace(get=AsyncMock(return_value=response))
+
+        with (
+            patch("main.SUPABASE_URL", "https://supabase.example"),
+            patch("main.SUPABASE_PUBLISHABLE_KEY", "publishable-test-key"),
+        ):
+            user = await verify_supabase_access_token("access-token", client)
+
+        self.assertEqual(user.name, "alex")
 
 
 if __name__ == "__main__":
