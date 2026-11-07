@@ -86,7 +86,6 @@ export default function Home() {
   const currentChatIdRef = useRef<string | null>(null);
   const streamContentRef = useRef("");
   const streamFrameRef = useRef<number | null>(null);
-  const lastStreamRenderAtRef = useRef(0);
   const authUserId = authUser?.id;
   const authUserEmail = authUser?.email;
   const userMetadata = authUser?.user_metadata;
@@ -403,7 +402,7 @@ export default function Home() {
     }
   };
 
-  const handleSelectChat = async (chatId: string) => {
+  const handleSelectChat = useCallback(async (chatId: string) => {
     if (isStreaming) return;
     setIsTemporaryChat(false);
     setTemporaryChatSaveError(null);
@@ -420,9 +419,9 @@ export default function Home() {
       if (currentChatIdRef.current !== chatId) return;
       console.error(err);
     }
-  };
+  }, [isStreaming]);
 
-  const handleNewChat = () => {
+  const handleNewChat = useCallback(() => {
     if (isStreaming) return;
     const requestId = ++newChatRequestIdRef.current;
     setIsTemporaryChat(false);
@@ -466,9 +465,9 @@ export default function Home() {
         if (chatCreationRef.current === creation) chatCreationRef.current = null;
       }
     );
-  };
+  }, [isStreaming, selectedModel]);
 
-  const handleNewTemporaryChat = () => {
+  const handleNewTemporaryChat = useCallback(() => {
     if (isStreaming) return;
     ++newChatRequestIdRef.current;
     setIsTemporaryChat(true);
@@ -478,7 +477,7 @@ export default function Home() {
     setCurrentChatId(null);
     setMessages([]);
     setHasOlderMessages(false);
-  };
+  }, [isStreaming]);
 
   const handleSaveTemporaryChat = async () => {
     if (!isTemporaryChat || isSavingTemporaryChat) return;
@@ -566,24 +565,26 @@ export default function Home() {
     }
   };
 
-  const handleDeleteChat = async (chatId: string) => {
+  const handleDeleteChat = useCallback(async (chatId: string) => {
     try {
       await deleteChat(chatId);
-      const updated = chats.filter((c) => c.id !== chatId);
-      setChats(updated);
-      if (currentChatId === chatId) {
-        if (updated.length > 0) {
-          handleSelectChat(updated[0].id);
-        } else {
-          handleNewChat();
+      setChats((prev) => {
+        const updated = prev.filter((c) => c.id !== chatId);
+        if (currentChatIdRef.current === chatId) {
+          if (updated.length > 0) {
+            void handleSelectChat(updated[0].id);
+          } else {
+            handleNewChat();
+          }
         }
-      }
+        return updated;
+      });
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [handleNewChat, handleSelectChat]);
 
-  const handleExportChat = async (chatId: string) => {
+  const handleExportChat = useCallback(async (chatId: string) => {
     try {
       const detail = await fetchChatDetails(chatId);
       let allMessages = detail.messages;
@@ -630,9 +631,9 @@ export default function Home() {
     } catch (error) {
       console.error("Could not export chat:", error);
     }
-  };
+  }, []);
 
-  const handleUpdateChatTitle = async (chatId: string, newTitle: string) => {
+  const handleUpdateChatTitle = useCallback(async (chatId: string, newTitle: string) => {
     try {
       await updateChat(chatId, { title: newTitle });
       setChats((prev) =>
@@ -641,9 +642,9 @@ export default function Home() {
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const handleTogglePin = async (chatId: string, currentPinned: boolean) => {
+  const handleTogglePin = useCallback(async (chatId: string, currentPinned: boolean) => {
     try {
       await updateChat(chatId, { is_pinned: !currentPinned });
       setChats((prev) => {
@@ -660,7 +661,7 @@ export default function Home() {
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
   const handleSaveChatSystemPrompt = async (systemPrompt: string) => {
     if (!currentChatId) return;
@@ -719,7 +720,6 @@ export default function Home() {
 
     setIsStreaming(true);
     streamContentRef.current = "";
-    lastStreamRenderAtRef.current = 0;
     setCurrentStreamContent("");
     setCurrentStreamSources([]);
     setStreamStatus({ stage: "idle", detail: "Initializing Ionx reasoning..." });
@@ -895,15 +895,15 @@ export default function Home() {
               streamContentRef.current = accumulatedText;
               if (streamFrameRef.current === null) {
                 streamFrameRef.current = window.requestAnimationFrame(() => {
-                  const now = window.performance.now();
-                  if (now - lastStreamRenderAtRef.current >= 1000 / 30) {
-                    setCurrentStreamContent(streamContentRef.current);
-                    lastStreamRenderAtRef.current = now;
-                  }
+                  setCurrentStreamContent(streamContentRef.current);
                   streamFrameRef.current = null;
                 });
               }
             } else if (data.type === "done" && data.chat_id) {
+              if (streamFrameRef.current !== null) {
+                window.cancelAnimationFrame(streamFrameRef.current);
+                streamFrameRef.current = null;
+              }
               const assistantMsg: Message = {
                 id: data.message_id || `msg-${Date.now()}`,
                 chat_id: data.chat_id,

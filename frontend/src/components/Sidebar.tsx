@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useState } from "react";
 import Image from "next/image";
 import LocalIcon from "@/components/LocalIcon";
 import { AccountProfile, Chat } from "@/types";
@@ -24,7 +24,7 @@ interface SidebarProps {
   onToggleDesktop: () => void;
 }
 
-export default function Sidebar({
+function Sidebar({
   chats,
   currentChatId,
   onSelectChat,
@@ -436,3 +436,5 @@ export default function Sidebar({
     </>
   );
 }
+
+export default memo(Sidebar);
