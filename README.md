@@ -1,154 +1,203 @@
-# Ionx AI Platform (NexusAI Workspace)
+# Ionx
 
-**Ionx** is a full-stack AI workspace with dark and light themes. It combines Groq inference, real-time web intelligence via Tavily, image understanding, and persistent cross-chat memory powered by Supabase (PostgreSQL).
+Ionx is a personal AI workspace for conversations, research, and document writing. It combines a Next.js web app, a FastAPI service, Supabase for accounts and durable data, and optional AI and web-search providers.
 
----
+This guide explains how the pieces fit together and how to run or deploy them. It focuses on the system rather than listing every source file.
 
-## ⚡ Tech Stack & Architecture
+## Architecture at a glance
 
-- **AI Backend**: Python (FastAPI), Server-Sent Events (SSE) token streaming.
-- **AI Models (Groq)**: `openai/gpt-oss-120b` (Flagship 120B reasoning), `qwen/qwen3.8-27b` (High-efficiency 27B), and `openai/gpt-oss-20b`.
-- **Image Understanding**: Attach PNG, JPEG, or WebP images up to 5 MB; image prompts use Groq's Qwen 3.8 27B vision model. The uploaded image is sent for analysis but is not stored in chat history.
-- **AI Document Creation**: Generate a document from a prompt with the configured Groq model, preview and adjust its title, then download a formatted PDF.
-- **Live Web Intelligence**: Tavily Search API with autonomous query extraction, source citation cards, and clickable markdown links.
-- **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions.
-- **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, locally hosted Material Symbols, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
-- **Accounts**: Supabase email/password sign-in, with account profile photos and editable workspace preferences.
-- **Branding**: Ionx identity icon (`frontend/public/icons/Ionx.png`).
+```text
+GitHub -- source/deploy trigger* --> Render (runs frontend and backend)
 
----
-
-## 📁 Project Structure
-
-```
-Inox/
-├── .env                  # Live API keys (Supabase, Groq, Tavily)
-├── Supabase.sql          # Complete PostgreSQL schema (tables, RLS, indexes, procedures)
-├── run.sh                # 1-click startup script for both Backend and Frontend
-├── backend/
-│   ├── config.py         # Configuration and model definitions
-│   ├── database.py       # Supabase REST client with local fallback storage
-│   ├── groq_client.py    # Groq SSE streaming client & dynamic prompt synthesis
-│   ├── memory.py         # Cross-chat memory RAG & continuous background learner
-│   ├── search.py         # Tavily real-time web search and citation formatter
-│   ├── main.py           # FastAPI server and streaming endpoints
-│   └── requirements.txt  # Python backend dependencies
-└── frontend/
-    ├── public/
-    │   └── icons/       # Brand asset, local UI icons, and Material Symbols font
-    ├── assets/
-    │   └── licenses/    # Third-party icon licenses
-    └── src/
-        ├── app/          # Next.js App Router (page.tsx, layout.tsx, globals.css)
-        ├── components/   # Sidebar, ChatArea, MarkdownRenderer, MemoryModal, SupabaseModal
-        ├── lib/          # API client
-        └── types/        # TypeScript interfaces
+Browser <------> Next.js frontend
+   |                    |
+   | sign in            | API request + auth tokens
+   v                    v
+Supabase Auth <----> FastAPI backend -----> Groq (AI models)
+                         |  \
+                         |   +------------> Tavily (optional web search)
+                         |
+                         +---------------> Supabase Postgres / Storage
+                         |
+                         +---------------> ReportLab PDF -> download to browser
 ```
 
----
+`*` GitHub is where the source code lives; it is not part of a user's live chat request. A connected Render service can build and deploy from GitHub when changes are pushed, depending on that service's deployment settings.
 
-## 🚀 Quick Start
+The frontend and backend are separate applications. The browser talks to both Supabase Auth (for sign-in) and the FastAPI API (for workspace features). The backend talks to Groq, Tavily, and Supabase's data APIs. API keys stay on the backend, not in browser code.
 
-### 1. One-Click Launch
+## What each service does
 
-Run the startup runner from the project root:
+### Browser and Next.js frontend
+
+The frontend provides the chat workspace, sign-in screen, chat history, settings, and message rendering. It sends requests to the backend and displays streamed assistant responses, citations, images, and document actions.
+
+The browser uses Supabase's **publishable key** to sign users in. Once signed in, it includes the Supabase access token with backend requests. The frontend also obtains an app session token from the backend's `/api/session` endpoint; the backend requires both tokens for protected API requests.
+
+### FastAPI backend
+
+The backend is the trusted application layer. It validates Supabase access tokens, identifies the signed-in user, and scopes chat, message, memory, and search operations to that user's email. It coordinates model requests and optional web searches, streams chat responses to the frontend, and turns document text into a PDF.
+
+The backend uses a Supabase **secret/service-role key** for server-side database operations. This key bypasses Supabase Row Level Security and must never be exposed to the browser.
+
+### Supabase
+
+Supabase provides three related capabilities:
+
+- **Authentication:** email/password accounts and signed-in sessions.
+- **PostgreSQL:** profiles, chats, messages, and learned memories.
+- **Storage:** profile photos in the `profile-photos` bucket.
+
+The schema, indexes, database functions, triggers, and access policies used by Ionx are defined in [`Supabase.sql`](./Supabase.sql). Row Level Security and the backend's verified-user checks help keep user data separated.
+
+The app's theme and several profile display fields are browser-local preferences. Profile photos are uploaded to Supabase Storage.
+
+If Supabase's required tables or credentials are unavailable, the backend can use its local SQLite database at `backend/ionx_local.db` as a fallback. When cloud tables become ready, the backend attempts to copy local records to Supabase. SQLite is useful for local development and fallback operation; it should not be treated as durable storage on an ephemeral hosted service.
+
+### Groq
+
+Groq hosts the language and vision models used to generate assistant responses. The backend sends the prompt, selected model, relevant conversation history, and any enabled context to Groq. Chat tokens are streamed back through the backend to the browser.
+
+For supported image attachments, the backend sends the image to the vision-capable model for analysis. The image itself is not saved with the chat; the conversation can retain the user's prompt and the attachment name.
+
+### Tavily
+
+Tavily provides live web results when the user turns on Web Search. The backend sends the user's query and passes the returned information to the model; citations are also shown in the UI. Search is not an independent database and does not store Ionx chat history.
+
+### PDF generation
+
+To create a PDF, ask for one in the chat and specify a topic or scope (for example, “Make a PDF about the automobile based on this conversation”). The backend uses the current chat history as context, asks the model to focus on the requested topic, and saves the document as an assistant message. That response gets a PDF download action. The backend uses ReportLab to format the message content as a document when the user downloads it.
+
+## How a chat request travels
+
+1. The user signs in through Supabase Auth. Supabase returns an access token that the frontend keeps in the browser's auth session.
+2. The frontend requests a backend session token, then sends both tokens with protected API calls.
+3. FastAPI checks the backend session token and verifies the Supabase access token with Supabase Auth. The verified identity determines which account's data is accessible.
+4. The backend loads recent chat history and, when enabled, retrieves relevant saved memories and past-chat excerpts. If Web Search is enabled, it requests results from Tavily.
+5. FastAPI assembles the instructions and context, then streams the request to Groq. The backend forwards response tokens to the browser using Server-Sent Events (SSE).
+6. For a saved chat, the user message and final assistant response are persisted through the backend. Learned facts may be extracted in a background task and added to that user's memories.
+7. The frontend renders the response and any citations or actions. For a PDF response, the user can request a formatted PDF download.
+
+Temporary chats are held in frontend state until the user chooses to save them. They are not written to the chat database as the conversation happens.
+
+## Main project areas
+
+These are the main responsibilities, not a complete file catalog:
+
+- `frontend/src/app/` — Next.js routes, app shell, and global styles.
+- `frontend/src/components/` — chat UI, Markdown rendering, sidebar, and workspace dialogs.
+- `frontend/src/lib/` — browser-side Supabase setup and backend API client.
+- `frontend/src/types/` — shared TypeScript data shapes.
+- `backend/main.py` — FastAPI routes, request validation, auth middleware, and orchestration.
+- `backend/database.py` — Supabase data access plus local SQLite fallback.
+- `backend/groq_client.py` — Groq chat-completion requests and token streaming.
+- `backend/search.py` — Tavily search and citation formatting.
+- `backend/memory.py` — cross-chat context retrieval and background memory extraction.
+- `backend/pdf_export.py` — Markdown-aware PDF layout and export.
+- `backend/tests/` — backend API, database, search, model-client, and PDF tests.
+- `run.sh` — starts the local backend and frontend together.
+
+## Run locally
+
+### Requirements
+
+- Python with the packages in [`backend/requirements.txt`](./backend/requirements.txt)
+- Node.js and npm
+- Supabase project credentials for account sign-in and cloud persistence
+- A Groq API key for AI responses
+- A Tavily API key if you want live web search
+
+### Configure environment
+
+For the backend, create a root `.env` (or `backend/.env`) with:
+
+```dotenv
+SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+SUPABASE_SECRET_KEY=YOUR_SUPABASE_SECRET_KEY
+GROQ_API_KEY=YOUR_GROQ_API_KEY
+TAVILY_API_KEY=YOUR_TAVILY_API_KEY
+FRONTEND_URL=http://localhost:3000
+```
+
+The publishable key is used for Supabase Auth configuration; the secret key is for trusted backend data access. Keep the secret key and provider API keys server-side. Do not put them in a `NEXT_PUBLIC_*` variable or commit them to GitHub.
+
+`./run.sh` reads Supabase's URL and publishable key from the backend configuration and passes them to the frontend. If starting the frontend manually, create `frontend/.env.local`:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
+```
+
+### Prepare Supabase
+
+1. Run the full [`Supabase.sql`](./Supabase.sql) script in the Supabase SQL Editor to create or update the tables, functions, indexes, triggers, storage bucket, and policies.
+2. Enable the Email provider in Supabase Authentication.
+3. Set the local site URL and allowed redirect URLs for `http://localhost:3000`.
+
+### Start the app
+
+The simplest option starts both services:
 
 ```bash
 ./run.sh
 ```
 
-This will launch:
-- **FastAPI Backend**: [http://localhost:8000](http://localhost:8000) (Interactive Swagger Docs: [http://localhost:8000/docs](http://localhost:8000/docs))
-- **Next.js Frontend**: [http://localhost:3000](http://localhost:3000)
+Then open [http://localhost:3000](http://localhost:3000). The backend API is at [http://localhost:8000](http://localhost:8000), with interactive API documentation at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-### Or Run Manually:
+Alternatively, start each process in a separate terminal:
 
-**Backend:**
 ```bash
 cd backend
-../ionx/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-**Frontend:**
 ```bash
 cd frontend
+npm install
 npm run dev
 ```
 
-When using `./run.sh`, the frontend automatically receives the public Supabase URL and publishable key from the root `.env`. For manual frontend startup, create `frontend/.env.local` with:
+## Deploy with GitHub and Render
 
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
-```
+GitHub is the source repository and change history. Render runs deployed services; it does not replace Supabase or the AI providers. The app is designed to deploy as separate frontend and backend services. Connect each Render service to the appropriate GitHub repository/branch and configure its build and start commands in the Render dashboard. If automatic deploys are enabled, pushing changes to the configured branch triggers a new deployment.
 
-Use the project's publishable key only. Never put a Supabase secret/service-role key in a `NEXT_PUBLIC_*` variable.
+Configure these values in the Render service environments:
 
-### Render deployment
+| Service | Variables |
+| --- | --- |
+| Backend | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GROQ_API_KEY`, optional `TAVILY_API_KEY`, and `FRONTEND_URL` |
+| Frontend | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_BACKEND_URL` |
 
-Deploy the backend and frontend as separate Render web services. Set
-`FRONTEND_URL` on the backend to the frontend service's exact public origin,
-for example `https://ionx-frontend.onrender.com` (without a trailing slash).
-The backend uses this value for CORS and to allow the frontend to establish its
-session. Set `NEXT_PUBLIC_BACKEND_URL` on the frontend to the backend service's
-public URL. Keep backend API secrets only in the backend service environment.
+Set `FRONTEND_URL` to the frontend's exact public origin (scheme and hostname, without a path or trailing slash). Set `NEXT_PUBLIC_BACKEND_URL` to the backend's public origin. These URLs must correspond to the deployed services so CORS and the frontend's API requests work.
 
----
+`NEXT_PUBLIC_*` values are included in browser-side frontend code. Only use them for public configuration such as the Supabase URL, Supabase publishable key, and backend URL. Never put the Supabase secret/service-role key, Groq key, or Tavily key in the frontend service.
 
-## 🗄️ Supabase PostgreSQL Setup
+This repository does not include a Render Blueprint or infrastructure-as-code manifest, so service creation and deploy commands are configured in Render. Use a persistent disk or an external database if you intentionally rely on SQLite in a hosted deployment; otherwise use Supabase for durable chat and memory storage.
 
-The database schema is provided in `Supabase.sql`.
+## Configuration reference
 
-To upload it to your Supabase project:
-1. Open the [Supabase SQL Editor](https://supabase.com/dashboard/project/laiggaadvvyryzutyton/sql).
-2. Copy the complete, updated contents of `Supabase.sql`.
-3. Paste into the SQL editor and click **RUN**.
-4. The tables (`chats`, `messages`, `memories`, `profiles`), account-profile trigger, profile-photo bucket and access policies, full-text search indexes, and RPC procedures will be created.
-5. In the Ionx frontend, open **Workspace settings → Database** and click **Verify** to confirm synchronization.
+| Variable | Used by | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | Backend | Supabase project URL. |
+| `SUPABASE_PUBLISHABLE_KEY` | Backend | Public project key used where the backend needs a non-secret Supabase key. |
+| `SUPABASE_SECRET_KEY` | Backend only | Trusted server-side data access and administrative operations. |
+| `GROQ_API_KEY` | Backend only | Authorizes model requests. |
+| `TAVILY_API_KEY` | Backend only | Enables optional live web search. |
+| `FRONTEND_URL` | Backend | Additional allowed frontend origin for CORS and `/api/session`. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Frontend | Supabase project URL for browser auth. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Frontend | Public key for browser auth; not a secret. |
+| `NEXT_PUBLIC_BACKEND_URL` | Frontend | Backend API origin; defaults to `http://localhost:8000`. |
+| `IONX_USER_EMAIL` | Backend | Fallback account email for local development; verified signed-in identity is used for authenticated requests. |
 
-> **Note**: If you run Ionx before executing `Supabase.sql`, the app automatically uses an immediate local fallback store so you can chat without interruptions. Once you execute `Supabase.sql`, cloud storage activates automatically.
+## Helpful checks
 
-### Enable sign-in providers
+- Backend health and Supabase status: `GET /api/health` (requires app and Supabase auth) and `GET /api/supabase/status`.
+- API reference during local development: [http://localhost:8000/docs](http://localhost:8000/docs).
+- Backend tests: `cd backend && python -m unittest discover -s tests`.
+- Frontend lint: `cd frontend && npm run lint`.
+- Frontend production build: `cd frontend && npm run build`.
 
-1. In Supabase, open **Authentication → Providers** and enable **Email**. Choose whether new email/password accounts must confirm their email.
-2. In Supabase **Authentication → URL Configuration**, set the site URL and allow `http://localhost:3000/` (and your deployed app URL when applicable) as redirect URLs for email confirmation links.
-3. Restart the frontend after adding environment variables. Users can sign in or create an account at `/login`.
-
-Users can upload or reset their profile photo in **Workspace settings → Profile**; uploaded images are stored in the public `profile-photos` bucket, while upload, replacement, and deletion are limited to the signed-in user's folder. Profile details other than the photo remain local to that browser and account.
-
-The backend requires `SUPABASE_SECRET_KEY` (the Supabase service-role/secret key) to use the restricted cloud tables. Keep it only in the backend/root `.env`; never put it in `frontend/.env.local` or a `NEXT_PUBLIC_*` variable. The publishable key alone cannot read or write this private data. The backend listens on `127.0.0.1` and the updated SQL policies restrict authenticated database access to the matching account.
-
-The updated `Supabase.sql` is safe to rerun. It replaces the old unrestricted policies, so run the entire script in the Supabase SQL Editor to apply the security and index changes.
-
-The backend verifies each Supabase access token and scopes chat, memory, and search data to the verified account email.
-
----
-
-## 🧠 Cross-Chat Learning & Memory
-
-Ionx gets smarter the more you use it:
-- New chats are saved only after the first message is sent; opening or leaving an empty chat does not create a database record.
-- As you discuss projects and preferences, Ionx automatically detects and persists facts in Supabase.
-- Whenever you create a new chat, Ionx queries past memories and relevant excerpts to inform its answers.
-- You can inspect, add, or delete memories anytime by clicking **Ionx Memory Brain** in the sidebar.
-
----
-
-## 🌐 Real-Time Web Search
-
-- Toggle **Web Search** on/off in the header.
-- When enabled from **Composer tools → Web search**, Ionx searches the web via Tavily, returns live citations, and incorporates the latest facts directly into its response. Web search is off by default and never runs automatically.
-- When Web search is enabled, image requests (for example, “show me an image of the latest Apple device”) include available image results from Tavily inline with the answer.
-
-## 📄 AI Document Creation
-
-- Open **Composer tools → Create PDF document**, describe the document you want, and generate a draft with the selected AI model.
-- Review the Markdown preview, edit the PDF filename, and select **Download PDF**. The download formats common Markdown headings, lists, emphasis, links, and fenced code blocks.
-- Generated drafts are temporary and are not saved to chat history.
-
-## 🖼️ Image Analysis & Workspace Preferences
-
-- Attach a PNG, JPEG, or WebP image from the chat composer (maximum 5 MB) and ask a question about it. Ionx routes image prompts to Groq's vision-capable `qwen/qwen3.8-27b` model.
-- The image is transmitted to Groq for inference but is not retained in the database; chat history stores the prompt and uploaded filename only. Image attachments cannot be regenerated after leaving the current page; attach the image again to analyze it.
-- Open **Workspace settings → Profile** to edit the local display name, role, company/project, location, bio, and website, and upload or reset the Supabase profile photo. The signed-in account email is read-only.
-- Open **Workspace settings → Appearance** to select dark or light mode. Profile details and theme preferences are stored in the current browser and are not synced to Supabase.
+If cloud data is not appearing, verify the `Supabase.sql` setup, the backend's `SUPABASE_SECRET_KEY`, and the account email used to sign in. If the frontend cannot reach the API after deployment, check `NEXT_PUBLIC_BACKEND_URL` and ensure the backend `FRONTEND_URL` exactly matches the deployed frontend origin.
