@@ -582,7 +582,11 @@ async def generate_document(payload: GenerateDocumentRequest):
             "content": (
                 "You are Ionx, a professional document writer. Create the complete "
                 "document requested by the user. Return only the finished document "
-                "in well-structured Markdown, beginning with a clear title heading. "
+                "in polished, well-structured Markdown, beginning with a clear title "
+                "heading. For essays, use a clear thesis, an introduction, logically "
+                "titled body sections, and a conclusion. Keep paragraphs readable, "
+                "use lists only when they improve clarity, and use bold emphasis "
+                "selectively for key terms or takeaways. "
                 "Do not include conversational preambles or claim unsupported facts. "
                 "Use placeholders when the user has not supplied necessary specifics."
             ),

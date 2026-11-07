@@ -5,6 +5,7 @@ from importlib.resources import files
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Iterable, List
+from urllib.parse import urlsplit
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -60,7 +61,9 @@ def _supported_text(text: str, font_name: str) -> str:
     font = pdfmetrics.getFont(font_name)
     character_map = font.face.charToGlyph
     return "".join(
-        character if ord(character) in character_map else "?"
+        character
+        if character in "\n\r\t" or ord(character) in character_map
+        else "?"
         for character in text
     )
 
@@ -96,11 +99,20 @@ def _inline_markup(text: str) -> str:
 
 
 def _message_content_flowables(
-    content: str, styles: Dict[str, ParagraphStyle]
+    content: str, styles: Dict[str, ParagraphStyle], title: str = ""
 ) -> Iterable[Any]:
     lines = content.splitlines()
     code_lines: List[str] = []
+    paragraph_lines: List[str] = []
     in_code_block = False
+    title_heading_skipped = False
+
+    def paragraph_flowable() -> List[Any]:
+        if not paragraph_lines:
+            return []
+        text = " ".join(line.strip() for line in paragraph_lines)
+        paragraph_lines.clear()
+        return [Paragraph(_inline_markup(text), styles["body"])]
 
     def code_block_flowables() -> List[Any]:
         if not code_lines:
@@ -116,6 +128,8 @@ def _message_content_flowables(
         if line.strip().startswith("```"):
             if in_code_block:
                 yield from code_block_flowables()
+            else:
+                yield from paragraph_flowable()
             in_code_block = not in_code_block
             continue
         if in_code_block:
@@ -124,54 +138,93 @@ def _message_content_flowables(
 
         stripped = line.strip()
         if not stripped:
-            yield Spacer(1, 4)
+            yield from paragraph_flowable()
+            yield Spacer(1, 6)
             continue
         if re.fullmatch(r"[-*_]{3,}", stripped):
+            yield from paragraph_flowable()
             yield HRFlowable(
                 width="100%",
-                thickness=0.5,
-                color=colors.HexColor("#d8dee8"),
-                spaceBefore=5,
-                spaceAfter=8,
+                thickness=1,
+                color=colors.HexColor("#d7e4ea"),
+                spaceBefore=8,
+                spaceAfter=12,
             )
             continue
 
         heading = re.match(r"^(#{1,6})\s+(.+)$", stripped)
         if heading:
+            yield from paragraph_flowable()
+            heading_text = heading.group(2).strip()
+            if (
+                not title_heading_skipped
+                and len(heading.group(1)) == 1
+                and title
+                and re.sub(r"\s+", " ", heading_text).casefold()
+                == re.sub(r"\s+", " ", title.strip()).casefold()
+            ):
+                title_heading_skipped = True
+                continue
             yield Paragraph(
-                _inline_markup(heading.group(2)),
+                _inline_markup(heading_text),
                 styles[f"heading{min(len(heading.group(1)), 3)}"],
             )
             continue
 
         bullet = re.match(r"^\s*[-*+]\s+(.+)$", line)
-        numbered = re.match(r"^\s*\d+[.)]\s+(.+)$", line)
-        if bullet:
-            yield Paragraph(
-                f"&bull;&nbsp;&nbsp;{_inline_markup(bullet.group(1))}",
-                styles["body"],
+        numbered = re.match(r"^\s*(\d+)[.)]\s+(.+)$", line)
+        if bullet or numbered:
+            yield from paragraph_flowable()
+            marker, item_text = (
+                ("&bull;", bullet.group(1))
+                if bullet
+                else (f"{numbered.group(1)}.", numbered.group(2))
             )
-        elif numbered:
-            yield Paragraph(_inline_markup(line.strip()), styles["body"])
+            yield Paragraph(
+                f'<font color="#0D7A73">{marker}</font>&nbsp;&nbsp;'
+                f"{_inline_markup(item_text)}",
+                styles["list"],
+            )
         else:
-            yield Paragraph(_inline_markup(line), styles["body"])
+            paragraph_lines.append(line)
 
+    yield from paragraph_flowable()
     if in_code_block:
         yield from code_block_flowables()
 
 
 def _page_footer(canvas: Any, document: Any) -> None:
     canvas.saveState()
+    font_name = (
+        "IonxSans"
+        if "IonxSans" in pdfmetrics.getRegisteredFontNames()
+        else "Helvetica"
+    )
+    if document.page > 1:
+        canvas.setFont(font_name, 8)
+        canvas.setFillColor(colors.HexColor("#64748B"))
+        canvas.drawString(
+            0.72 * inch,
+            letter[1] - 0.48 * inch,
+            str(getattr(document, "_ionx_title", "Ionx Document"))[:90],
+        )
+        canvas.setStrokeColor(colors.HexColor("#D7E4EA"))
+        canvas.setLineWidth(0.6)
+        canvas.line(
+            0.72 * inch,
+            letter[1] - 0.58 * inch,
+            letter[0] - 0.72 * inch,
+            letter[1] - 0.58 * inch,
+        )
     canvas.setStrokeColor(colors.HexColor("#d8dee8"))
     canvas.setLineWidth(0.5)
-    canvas.line(0.7 * inch, 0.55 * inch, 7.8 * inch, 0.55 * inch)
-    canvas.setFont(
-        "IonxSans" if "IonxSans" in pdfmetrics.getRegisteredFontNames() else "Helvetica",
-        8,
-    )
+    canvas.line(0.72 * inch, 0.55 * inch, letter[0] - 0.72 * inch, 0.55 * inch)
+    canvas.setFont(font_name, 8)
     canvas.setFillColor(colors.HexColor("#667085"))
-    canvas.drawString(0.7 * inch, 0.35 * inch, "Exported from Ionx")
-    canvas.drawRightString(7.8 * inch, 0.35 * inch, f"Page {document.page}")
+    canvas.drawString(0.72 * inch, 0.35 * inch, "IONX  ·  DOCUMENT")
+    canvas.drawRightString(
+        letter[0] - 0.72 * inch, 0.35 * inch, f"Page {document.page}"
+    )
     canvas.restoreState()
 
 
@@ -181,14 +234,15 @@ def build_document_pdf(title: str, content: str) -> bytes:
     document = SimpleDocTemplate(
         buffer,
         pagesize=letter,
-        rightMargin=0.7 * inch,
-        leftMargin=0.7 * inch,
-        topMargin=0.7 * inch,
+        rightMargin=0.78 * inch,
+        leftMargin=0.78 * inch,
+        topMargin=0.82 * inch,
         bottomMargin=0.8 * inch,
         title=title,
         author="Ionx",
         subject="AI-generated document",
     )
+    document._ionx_title = title
 
     base_styles = getSampleStyleSheet()
     styles = {
@@ -196,10 +250,22 @@ def build_document_pdf(title: str, content: str) -> bytes:
             "IonxBody",
             parent=base_styles["BodyText"],
             fontName=font_name,
-            fontSize=9.5,
-            leading=14,
-            textColor=colors.HexColor("#202939"),
-            spaceAfter=5,
+            fontSize=10.5,
+            leading=17,
+            textColor=colors.HexColor("#344256"),
+            spaceAfter=7,
+            wordWrap="CJK",
+        ),
+        "list": ParagraphStyle(
+            "IonxList",
+            parent=base_styles["BodyText"],
+            fontName=font_name,
+            fontSize=10.2,
+            leading=16,
+            textColor=colors.HexColor("#344256"),
+            leftIndent=16,
+            firstLineIndent=-14,
+            spaceAfter=4,
             wordWrap="CJK",
         ),
         "code": ParagraphStyle(
@@ -221,36 +287,68 @@ def build_document_pdf(title: str, content: str) -> bytes:
             "IonxHeading1",
             parent=base_styles["Heading2"],
             fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
-            fontSize=14,
-            leading=18,
-            textColor=colors.HexColor("#172033"),
-            spaceBefore=6,
-            spaceAfter=5,
+            fontSize=17,
+            leading=22,
+            textColor=colors.HexColor("#0D625F"),
+            spaceBefore=15,
+            spaceAfter=8,
         ),
         "heading2": ParagraphStyle(
             "IonxHeading2",
             parent=base_styles["Heading3"],
             fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
-            fontSize=12,
-            leading=16,
-            textColor=colors.HexColor("#172033"),
-            spaceBefore=5,
-            spaceAfter=4,
+            fontSize=13,
+            leading=18,
+            textColor=colors.HexColor("#1B3552"),
+            spaceBefore=11,
+            spaceAfter=6,
         ),
         "heading3": ParagraphStyle(
             "IonxHeading3",
             parent=base_styles["Heading4"],
             fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
-            fontSize=10,
-            leading=14,
-            textColor=colors.HexColor("#172033"),
-            spaceBefore=4,
-            spaceAfter=3,
+            fontSize=11,
+            leading=16,
+            textColor=colors.HexColor("#334155"),
+            spaceBefore=8,
+            spaceAfter=4,
+        ),
+        "eyebrow": ParagraphStyle(
+            "IonxEyebrow",
+            parent=base_styles["Normal"],
+            fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
+            fontSize=8,
+            leading=11,
+            textColor=colors.HexColor("#0D7A73"),
+            spaceAfter=8,
+        ),
+        "document_title": ParagraphStyle(
+            "IonxDocumentTitle",
+            parent=base_styles["Title"],
+            fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
+            fontSize=26,
+            leading=32,
+            textColor=colors.HexColor("#172B45"),
+            alignment=0,
+            spaceAfter=15,
         ),
     }
 
-    story = list(
-        _message_content_flowables(_supported_text(content, font_name), styles)
+    story = [
+        Paragraph("IONX  /  DOCUMENT", styles["eyebrow"]),
+        Paragraph(html.escape(_supported_text(title, font_name)), styles["document_title"]),
+        HRFlowable(
+            width="100%",
+            thickness=3,
+            color=colors.HexColor("#0D7A73"),
+            spaceBefore=0,
+            spaceAfter=18,
+        ),
+    ]
+    story.extend(
+        _message_content_flowables(
+            _supported_text(content, font_name), styles, title=title
+        )
     )
 
     document.build(story, onFirstPage=_page_footer, onLaterPages=_page_footer)
