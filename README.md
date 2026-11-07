@@ -9,6 +9,7 @@
 - **AI Backend**: Python (FastAPI), Server-Sent Events (SSE) token streaming.
 - **AI Models (Groq)**: `openai/gpt-oss-120b` (Flagship 120B reasoning), `qwen/qwen3.8-27b` (High-efficiency 27B), and `openai/gpt-oss-20b`.
 - **Image Understanding**: Attach PNG, JPEG, or WebP images up to 5 MB; image prompts use Groq's Qwen 3.8 27B vision model. The uploaded image is sent for analysis but is not stored in chat history.
+- **Chat PDF Export**: Download a complete saved conversation as a formatted PDF, including message structure, common Markdown formatting, code blocks, and safe web-source links.
 - **Live Web Intelligence**: Tavily Search API with autonomous query extraction, source citation cards, and clickable markdown links.
 - **Cross-Chat Memory & RAG**: Supabase PostgreSQL with full-text search indexing, retaining user facts, project context, and preferences across sessions.
 - **Frontend**: Next.js (App Router, React 19, TypeScript), Tailwind CSS, Lucide icons, locally hosted Material Symbols, `react-markdown` with GFM and syntax-highlighted code blocks with 1-click copy.
@@ -138,6 +139,11 @@ Ionx gets smarter the more you use it:
 - Toggle **Web Search** on/off in the header.
 - When enabled from **Composer tools → Web search**, Ionx searches the web via Tavily, returns live citations, and incorporates the latest facts directly into its response. Web search is off by default and never runs automatically.
 - When Web search is enabled, image requests (for example, “show me an image of the latest Apple device”) include available image results from Tavily inline with the answer.
+
+## 📄 Chat PDF Export
+
+- Open a saved conversation and select **Download PDF** in the chat header to download the complete conversation, including messages not currently loaded in the chat view.
+- The PDF formats common Markdown headings, lists, emphasis, links, and fenced code blocks. Temporary chats must be saved before they can be exported.
 
 ## 🖼️ Image Analysis & Workspace Preferences
 

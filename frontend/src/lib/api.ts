@@ -155,6 +155,43 @@ export async function fetchOlderMessages(
   return res.json();
 }
 
+export async function exportChatPdf(chatId: string): Promise<void> {
+  const res = await apiFetch(
+    `${BACKEND_URL}/api/chats/${encodeURIComponent(chatId)}/export/pdf`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as
+      | { detail?: string }
+      | null;
+    throw new Error(data?.detail || "Could not generate the chat PDF.");
+  }
+  if (!res.headers.get("content-type")?.includes("application/pdf")) {
+    throw new Error("The backend returned an invalid PDF response.");
+  }
+
+  const filenameHeader = res.headers.get("content-disposition") || "";
+  const encodedFilename = filenameHeader.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  const plainFilename = filenameHeader.match(/filename="([^"]+)"/i)?.[1];
+  let filename = "ionx-chat.pdf";
+  if (encodedFilename) {
+    try {
+      filename = decodeURIComponent(encodedFilename);
+    } catch {
+      filename = plainFilename || filename;
+    }
+  } else if (plainFilename) {
+    filename = plainFilename;
+  }
+
+  const objectUrl = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
 export async function updateChat(
   chatId: string,
   updates: Partial<Chat>

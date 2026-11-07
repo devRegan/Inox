@@ -4,6 +4,7 @@ import binascii
 import hmac
 import json
 import logging
+import re
 import secrets
 import sqlite3
 import sys
@@ -23,6 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
 from pydantic import BaseModel, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from config import (
     AVAILABLE_MODELS,
@@ -39,6 +41,7 @@ from groq_client import (
     stream_groq_completion,
 )
 from memory import auto_extract_and_learn, retrieve_relevant_memory_context
+from pdf_export import build_chat_pdf
 from search import (
     execute_tavily_search,
     format_search_context,
@@ -533,6 +536,29 @@ async def get_older_chat_messages(
         "messages": page[-100:],
         "has_more": len(page) > 100,
     }
+
+
+@app.get("/api/chats/{chat_id}/export/pdf")
+async def export_chat_pdf(chat_id: str, request: Request):
+    chat = await db.get_chat(chat_id, user_email=request.state.user_email)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found")
+
+    messages = await db.get_messages(chat_id)
+    pdf_content = await run_in_threadpool(build_chat_pdf, chat, messages)
+    safe_title = re.sub(r"[^A-Za-z0-9._-]+", "-", str(chat.get("title") or "chat"))
+    safe_title = safe_title.strip("-._")[:80] or "chat"
+    filename = f"{safe_title}.pdf"
+    encoded_filename = quote(filename, safe="")
+    return StreamingResponse(
+        iter([pdf_content]),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{filename}"; filename*=UTF-8\'\'{encoded_filename}'
+            )
+        },
+    )
 
 
 @app.patch("/api/chats/{chat_id}")

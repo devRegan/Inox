@@ -74,6 +74,51 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         get_chats.assert_awaited_once_with(user_email="alice@example.com")
 
+    def test_chat_pdf_export_includes_entire_verified_users_chat(self):
+        chat = {
+            "id": "owned-chat",
+            "title": "Project notes",
+            "created_at": "2026-11-07T10:00:00Z",
+        }
+        messages = [
+            {"role": "user", "content": "Earlier question"},
+            {"role": "assistant", "content": "A **formatted** answer"},
+        ]
+        with (
+            patch("main.db.get_chat", new=AsyncMock(return_value=chat)) as get_chat,
+            patch(
+                "main.db.get_messages", new=AsyncMock(return_value=messages)
+            ) as get_messages,
+        ):
+            response = self.client.get(
+                "/api/chats/owned-chat/export/pdf", headers=self.auth_headers
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "application/pdf")
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+        self.assertIn('filename="Project-notes.pdf"', response.headers["content-disposition"])
+        get_chat.assert_awaited_once_with(
+            "owned-chat", user_email="alice@example.com"
+        )
+        get_messages.assert_awaited_once_with("owned-chat")
+
+    def test_chat_pdf_export_hides_chats_not_owned_by_the_verified_user(self):
+        with (
+            patch("main.db.get_chat", new=AsyncMock(return_value=None)) as get_chat,
+            patch("main.db.get_messages", new=AsyncMock()) as get_messages,
+        ):
+            response = self.client.get(
+                "/api/chats/other-users-chat/export/pdf",
+                headers=self.auth_headers,
+            )
+
+        self.assertEqual(response.status_code, 404)
+        get_chat.assert_awaited_once_with(
+            "other-users-chat", user_email="alice@example.com"
+        )
+        get_messages.assert_not_awaited()
+
     def test_account_deletion_requires_exact_confirmation(self):
         response = self.client.request(
             "DELETE",

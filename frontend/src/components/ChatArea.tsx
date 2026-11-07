@@ -2,7 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { Download, LoaderCircle } from "lucide-react";
 import LocalIcon from "@/components/LocalIcon";
+import { exportChatPdf } from "@/lib/api";
 import { Message, ModelInfo, ResponsePreferences, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
 
@@ -122,6 +124,8 @@ export default function ChatArea({
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [instructionSaveError, setInstructionSaveError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfExportError, setPdfExportError] = useState<string | null>(null);
   const conversationRiverRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -324,6 +328,22 @@ export default function ChatArea({
     }
   };
 
+  const handleExportPdf = async () => {
+    if (!currentChatId || exportingPdf) return;
+    setExportingPdf(true);
+    setPdfExportError(null);
+    try {
+      await exportChatPdf(currentChatId);
+    } catch (error) {
+      console.error("Could not export chat PDF:", error);
+      setPdfExportError(
+        error instanceof Error ? error.message : "Could not generate the chat PDF."
+      );
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const handleSavePromptTemplate = () => {
     const name = newTemplateName.trim();
     const prompt = inputText.trim();
@@ -403,7 +423,7 @@ export default function ChatArea({
               </span>
             ) : null}
           </div>
-          {isTemporaryChat && (
+          {isTemporaryChat ? (
             <div className="flex items-center gap-2">
               {temporaryChatSaveError && (
                 <span role="alert" className="max-w-56 text-[10px] text-error">
@@ -423,7 +443,30 @@ export default function ChatArea({
                 {isSavingTemporaryChat ? "Saving..." : "Save chat"}
               </button>
             </div>
-          )}
+          ) : currentChatId ? (
+            <div className="flex min-w-0 items-center gap-2">
+              {pdfExportError && (
+                <span role="alert" className="max-w-56 truncate text-[10px] text-error">
+                  {pdfExportError}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleExportPdf()}
+                disabled={exportingPdf || isStreaming || messages.length === 0}
+                aria-label={exportingPdf ? "Generating chat PDF" : "Download chat as PDF"}
+                className="flex shrink-0 items-center gap-1.5 rounded-md border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
+                title="Download the complete conversation as a PDF"
+              >
+                {exportingPdf ? (
+                  <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                {exportingPdf ? "Preparing..." : "Download PDF"}
+              </button>
+            </div>
+          ) : null}
         </div>
       </header>
 
