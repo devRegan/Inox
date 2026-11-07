@@ -109,9 +109,14 @@ class LocalApiSecurityTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"success": True})
+        storage_delete = delete_request.await_args_list[0]
         self.assertIn(
-            "/storage/v1/object/profile-photos/alice-user-id/avatar",
-            delete_request.await_args_list[0].args[0],
+            "/storage/v1/object/profile-photos",
+            storage_delete.args[0],
+        )
+        self.assertEqual(
+            storage_delete.kwargs["json"],
+            {"prefixes": ["alice-user-id/avatar"]},
         )
         self.assertIn(
             "/auth/v1/admin/users/alice-user-id",

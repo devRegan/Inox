@@ -380,18 +380,21 @@ async def delete_account(payload: DeleteAccountRequest, request: Request):
 
     user_id = request.state.user_id
     user_email = request.state.user_email
-    storage_url = (
-        f"{SUPABASE_URL}/storage/v1/object/profile-photos/"
-        f"{quote(user_id, safe='')}/avatar"
-    )
+    storage_url = f"{SUPABASE_URL}/storage/v1/object/profile-photos"
+    storage_path = f"{quote(user_id, safe='')}/avatar"
     admin_headers = {
         "apikey": SUPABASE_SECRET_KEY,
         "Authorization": f"******",
+        "Content-Type": "application/json",
     }
 
     try:
         async with db._http_client(timeout=10.0) as client:
-            storage_response = await client.delete(storage_url, headers=admin_headers)
+            storage_response = await client.delete(
+                storage_url,
+                headers=admin_headers,
+                json={"prefixes": [storage_path]},
+            )
             if storage_response.status_code not in (200, 204, 404):
                 logging.error(
                     "Supabase profile photo deletion failed with status %s",
