@@ -5,11 +5,13 @@ import hmac
 import json
 import logging
 import secrets
+import sqlite3
 import sys
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Literal, Optional
+from typing import Any, AsyncIterator, Dict, List, Literal, NamedTuple, Optional
+from urllib.parse import quote
 
 # Ensure backend directory is in sys.path so imports resolve from any execution context
 BASE_DIR = Path(__file__).resolve().parent
@@ -91,6 +93,7 @@ ALLOWED_FRONTEND_ORIGINS = {
 if FRONTEND_URL:
     ALLOWED_FRONTEND_ORIGINS.add(FRONTEND_URL)
 SESSION_TOKEN = secrets.token_urlsafe(32)
+ACCOUNT_DELETE_CONFIRMATION = "Yes delete account"
 
 # Enable CORS for Next.js frontend (default port 3000 and any local port)
 app.add_middleware(
@@ -102,10 +105,15 @@ app.add_middleware(
 )
 
 
+class VerifiedSupabaseUser(NamedTuple):
+    id: str
+    email: str
+
+
 async def verify_supabase_access_token(
     access_token: str,
     client: Optional[httpx.AsyncClient] = None,
-) -> str:
+) -> VerifiedSupabaseUser:
     api_key = SUPABASE_PUBLISHABLE_KEY or SUPABASE_SECRET_KEY
     if not SUPABASE_URL or not api_key:
         raise HTTPException(
@@ -159,13 +167,19 @@ async def verify_supabase_access_token(
             detail="Supabase returned an invalid authentication response.",
         ) from error
 
+    user_id = user.get("id") if isinstance(user, dict) else None
     email = user.get("email") if isinstance(user, dict) else None
+    if not isinstance(user_id, str) or not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Supabase returned an invalid user identity.",
+        )
     if not isinstance(email, str) or not email:
         raise HTTPException(
             status_code=401,
             detail="A verified email address is required for this workspace.",
         )
-    return email
+    return VerifiedSupabaseUser(id=user_id, email=email)
 
 
 @app.middleware("http")
@@ -187,10 +201,12 @@ async def require_local_session(request: Request, call_next):
                 status_code=401,
             )
         try:
-            request.state.user_email = await verify_supabase_access_token(
+            user = await verify_supabase_access_token(
                 access_token,
                 getattr(request.app.state, "supabase_http_client", None),
             )
+            request.state.user_email = user.email
+            request.state.user_id = user.id
         except HTTPException as error:
             return JSONResponse(
                 {"detail": error.detail},
@@ -302,6 +318,10 @@ class CreateMemoryRequest(BaseModel):
     ] = "user_fact"
 
 
+class DeleteAccountRequest(BaseModel):
+    confirmation: Literal["Yes delete account"]
+
+
 class SaveTemporaryChatRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     model: str
@@ -348,6 +368,71 @@ async def get_models():
         "default": DEFAULT_MODEL,
         "models": AVAILABLE_MODELS,
     }
+
+
+@app.delete("/api/account")
+async def delete_account(payload: DeleteAccountRequest, request: Request):
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Account deletion is not configured. Set the Supabase secret key on the backend.",
+        )
+
+    user_id = request.state.user_id
+    user_email = request.state.user_email
+    storage_url = (
+        f"{SUPABASE_URL}/storage/v1/object/profile-photos/"
+        f"{quote(user_id, safe='')}/avatar"
+    )
+    admin_headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"******",
+    }
+
+    try:
+        async with db._http_client(timeout=10.0) as client:
+            storage_response = await client.delete(storage_url, headers=admin_headers)
+            if storage_response.status_code not in (200, 204, 404):
+                logging.error(
+                    "Supabase profile photo deletion failed with status %s",
+                    storage_response.status_code,
+                )
+                raise HTTPException(
+                    status_code=502,
+                    detail="Could not remove your stored profile photo. Your account was not deleted.",
+                )
+
+            response = await client.delete(
+                f"{SUPABASE_URL}/auth/v1/admin/users/{quote(user_id, safe='')}",
+                headers=admin_headers,
+            )
+    except httpx.HTTPError as error:
+        logging.warning("Supabase account deletion request failed: %s", error)
+        raise HTTPException(
+            status_code=503,
+            detail="Supabase is temporarily unavailable. Your account was not deleted.",
+        ) from error
+
+    if response.status_code not in (200, 204):
+        logging.error(
+            "Supabase account deletion returned status %s",
+            response.status_code,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase could not delete your account. Please try again.",
+        )
+
+    try:
+        await db.delete_local_user_data(user_email)
+    except sqlite3.Error as error:
+        logging.exception("Local fallback cleanup failed after account deletion")
+        raise HTTPException(
+            status_code=500,
+            detail="Your Supabase account was deleted, but local fallback data cleanup failed.",
+        ) from error
+
+    return {"success": True}
 
 
 # ----------------- Chats Endpoints -----------------

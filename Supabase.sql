@@ -130,6 +130,43 @@ CREATE TABLE IF NOT EXISTS public.memories (
 );
 ALTER TABLE public.memories ALTER COLUMN user_email DROP DEFAULT;
 
+-- Remove a user's profile, chats, messages (via cascade), and memories when
+-- their Supabase Auth account is deleted by the account-deletion endpoint.
+CREATE OR REPLACE FUNCTION public.delete_auth_user_data()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    profile_email TEXT;
+BEGIN
+    SELECT email
+    INTO profile_email
+    FROM public.profiles
+    WHERE auth_user_id = OLD.id
+    LIMIT 1;
+
+    DELETE FROM public.memories
+    WHERE user_email = OLD.email OR user_email = profile_email;
+    DELETE FROM public.chats
+    WHERE user_email = OLD.email OR user_email = profile_email;
+    DELETE FROM public.profiles
+    WHERE auth_user_id = OLD.id
+       OR email = OLD.email
+       OR email = profile_email;
+
+    RETURN OLD;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_auth_user_data() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS on_auth_user_deleted_cleanup ON auth.users;
+CREATE TRIGGER on_auth_user_deleted_cleanup
+    BEFORE DELETE ON auth.users
+    FOR EACH ROW
+    EXECUTE FUNCTION public.delete_auth_user_data();
+
 -- Normalize nullable JSON columns from earlier schema versions before enforcing defaults.
 DO $$
 BEGIN

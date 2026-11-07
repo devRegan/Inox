@@ -3,12 +3,17 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import { AccountProfile, AppTheme, Memory } from "@/types";
-import { addMemory, deleteMemory, fetchSupabaseStatus } from "@/lib/api";
+import {
+  addMemory,
+  deleteMemory,
+  fetchSupabaseStatus,
+} from "@/lib/api";
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSignOut: () => void;
+  onDeleteAccount: () => Promise<void>;
   memories: Memory[];
   onRefreshMemories: () => void;
   supabaseReady: boolean;
@@ -27,6 +32,7 @@ export default function SettingsModal({
   isOpen,
   onClose,
   onSignOut,
+  onDeleteAccount,
   memories,
   onRefreshMemories,
   supabaseReady,
@@ -41,7 +47,7 @@ export default function SettingsModal({
   onThemeChange,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<
-    "overview" | "profile" | "appearance" | "memory" | "supabase"
+    "overview" | "profile" | "account" | "appearance" | "memory" | "supabase"
   >("overview");
   const [newFactText, setNewFactText] = useState("");
   const [factCategory, setFactCategory] = useState<string>("user_fact");
@@ -54,6 +60,9 @@ export default function SettingsModal({
   const [profileDraft, setProfileDraft] = useState(profile);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [themeError, setThemeError] = useState<string | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [accountDeleteError, setAccountDeleteError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -176,6 +185,22 @@ export default function SettingsModal({
     setProfileSaved(true);
   };
 
+  const handleAccountDeletion = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (deleteConfirmation !== "Yes delete account") return;
+    setIsDeletingAccount(true);
+    setAccountDeleteError(null);
+    try {
+      await onDeleteAccount();
+    } catch (error) {
+      console.error("Could not delete account:", error);
+      setAccountDeleteError(
+        error instanceof Error ? error.message : "Could not delete your account."
+      );
+      setIsDeletingAccount(false);
+    }
+  };
+
   const profileChanged =
     JSON.stringify(profileDraft) !== JSON.stringify(profile);
 
@@ -251,6 +276,21 @@ export default function SettingsModal({
                   account_circle
                 </span>
                 <span>Profile</span>
+              </button>
+              <button
+                type="button"
+                aria-current={activeTab === "account" ? "page" : undefined}
+                onClick={() => setActiveTab("account")}
+                className={`mt-1 flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${
+                  activeTab === "account"
+                    ? "bg-surface-container-high text-on-surface"
+                    : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                }`}
+              >
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
+                  manage_accounts
+                </span>
+                <span>Account</span>
               </button>
             </div>
             <div className="min-w-max sm:min-w-0">
@@ -567,6 +607,64 @@ export default function SettingsModal({
                   </button>
                 </div>
               </form>
+            )}
+
+            {activeTab === "account" && (
+              <div className="mx-auto max-w-3xl space-y-6">
+                <div>
+                  <h3 className="text-lg font-semibold text-on-surface">Account</h3>
+                  <p className="mt-1 text-sm text-on-surface-variant">
+                    Permanently remove your Ionx account and its data.
+                  </p>
+                </div>
+
+                <section className="space-y-4 rounded-xl border border-error/30 bg-error/5 p-5">
+                  <div>
+                    <h4 className="text-sm font-semibold text-error">Delete account</h4>
+                    <p className="mt-2 text-sm leading-6 text-on-surface-variant">
+                      This permanently deletes your Supabase sign-in, profile, conversations,
+                      messages, memories, and stored profile photo. This action cannot be undone.
+                    </p>
+                  </div>
+
+                  <form onSubmit={(event) => void handleAccountDeletion(event)} className="space-y-3">
+                    <label className="block space-y-1.5">
+                      <span className="text-sm text-on-surface">
+                        Type <strong className="text-error">Yes delete account</strong> to confirm.
+                      </span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={deleteConfirmation}
+                        onChange={(event) => {
+                          setDeleteConfirmation(event.target.value);
+                          setAccountDeleteError(null);
+                        }}
+                        disabled={isDeletingAccount}
+                        className="w-full rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-error focus:outline-none disabled:opacity-60"
+                        aria-label="Account deletion confirmation"
+                      />
+                    </label>
+
+                    {accountDeleteError && (
+                      <p role="alert" className="text-sm text-error">
+                        {accountDeleteError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={
+                        deleteConfirmation !== "Yes delete account" || isDeletingAccount
+                      }
+                      className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-error px-4 py-2.5 text-sm font-semibold text-on-error transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {isDeletingAccount ? "Deleting account..." : "Delete my account"}
+                    </button>
+                  </form>
+                </section>
+              </div>
             )}
 
             {activeTab === "appearance" && (

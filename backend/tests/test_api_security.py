@@ -1,12 +1,21 @@
 import base64
 import unittest
 from pydantic import ValidationError
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from main import ChatStreamRequest, SESSION_TOKEN, UpdateChatRequest, app, db
+from main import (
+    ACCOUNT_DELETE_CONFIRMATION,
+    ChatStreamRequest,
+    SESSION_TOKEN,
+    UpdateChatRequest,
+    VerifiedSupabaseUser,
+    app,
+    db,
+)
 
 
 class LocalApiSecurityTests(unittest.TestCase):
@@ -14,7 +23,12 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.client = TestClient(app)
         self.verify_supabase_user = patch(
             "main.verify_supabase_access_token",
-            new=AsyncMock(return_value="alice@example.com"),
+            new=AsyncMock(
+                return_value=VerifiedSupabaseUser(
+                    id="alice-user-id",
+                    email="alice@example.com",
+                )
+            ),
         )
         self.verify_supabase_user.start()
         self.addCleanup(self.verify_supabase_user.stop)
@@ -57,6 +71,53 @@ class LocalApiSecurityTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         get_chats.assert_awaited_once_with(user_email="alice@example.com")
+
+    def test_account_deletion_requires_exact_confirmation(self):
+        response = self.client.request(
+            "DELETE",
+            "/api/account",
+            headers=self.auth_headers,
+            json={"confirmation": "yes delete account"},
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_account_deletion_uses_verified_user_id_and_cleans_local_data(self):
+        with (
+            patch("main.SUPABASE_URL", "https://supabase.example"),
+            patch("main.SUPABASE_SECRET_KEY", "service-role-test-key"),
+            patch(
+                "main.httpx.AsyncClient.delete",
+                new=AsyncMock(
+                    side_effect=[
+                        SimpleNamespace(status_code=204),
+                        SimpleNamespace(status_code=200),
+                    ]
+                ),
+            ) as delete_request,
+            patch(
+                "main.db.delete_local_user_data",
+                new=AsyncMock(),
+            ) as delete_local_user_data,
+        ):
+            response = self.client.request(
+                "DELETE",
+                "/api/account",
+                headers=self.auth_headers,
+                json={"confirmation": ACCOUNT_DELETE_CONFIRMATION},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"success": True})
+        self.assertIn(
+            "/storage/v1/object/profile-photos/alice-user-id/avatar",
+            delete_request.await_args_list[0].args[0],
+        )
+        self.assertIn(
+            "/auth/v1/admin/users/alice-user-id",
+            delete_request.await_args_list[1].args[0],
+        )
+        delete_local_user_data.assert_awaited_once_with("alice@example.com")
 
     def test_session_token_requires_frontend_origin(self):
         self.assertEqual(self.client.get("/api/session").status_code, 403)

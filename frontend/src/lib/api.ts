@@ -204,6 +204,20 @@ export async function searchMessages(query: string) {
   return data.results || [];
 }
 
+export async function deleteAccount(): Promise<void> {
+  const res = await apiFetch(`${BACKEND_URL}/api/account`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe({ confirmation: "Yes delete account" }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as
+      | { detail?: string }
+      | null;
+    throw new Error(data?.detail || "Could not delete your account.");
+  }
+}
+
 function jsonStringifySafe(obj: object): string {
   return JSON.stringify(obj);
 }

@@ -21,6 +21,7 @@ import {
 } from "@/types";
 import {
   createChat,
+  deleteAccount,
   deleteChat,
   apiFetch,
   fetchChatDetails,
@@ -368,6 +369,25 @@ export default function Home() {
       console.error("Could not sign out:", error);
       return;
     }
+    router.replace("/login");
+  };
+
+  const handleAccountDeletion = async () => {
+    if (!authUser) throw new Error("Sign in before deleting your account.");
+    await deleteAccount();
+    try {
+      localStorage.removeItem(`ionx-account-profile-${authUser.id}`);
+    } catch (error) {
+      console.error("Could not clear local account profile data:", error);
+    }
+    const { error } = await getSupabaseBrowserClient().auth.signOut({
+      scope: "local",
+    });
+    if (error) {
+      console.error("Account was deleted, but local sign-out failed:", error);
+    }
+    setSettingsModalOpen(false);
+    setAuthUser(null);
     router.replace("/login");
   };
 
@@ -1044,6 +1064,7 @@ export default function Home() {
           isOpen={settingsModalOpen}
           onClose={() => setSettingsModalOpen(false)}
           onSignOut={() => void handleSignOut()}
+          onDeleteAccount={handleAccountDeletion}
           memories={memories}
           onRefreshMemories={() => fetchMemories().then(setMemories)}
           supabaseReady={supabaseReady}

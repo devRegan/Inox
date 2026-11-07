@@ -247,6 +247,29 @@ class DatabaseService:
     async def _run_local(self, operation: Callable[[], Result]) -> Result:
         return await asyncio.to_thread(operation)
 
+    async def delete_local_user_data(self, user_email: str) -> None:
+        def delete_user_records() -> None:
+            conn = sqlite3.connect(LOCAL_DB_PATH)
+            try:
+                conn.execute("BEGIN")
+                conn.execute(
+                    """DELETE FROM messages
+                       WHERE chat_id IN (
+                           SELECT id FROM chats WHERE user_email = ?
+                       )""",
+                    (user_email,),
+                )
+                conn.execute("DELETE FROM chats WHERE user_email = ?", (user_email,))
+                conn.execute("DELETE FROM memories WHERE user_email = ?", (user_email,))
+                conn.commit()
+            except sqlite3.Error:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+
+        await self._run_local(delete_user_records)
+
     def _mark_cloud_operation_failed(self) -> None:
         self.supabase_ready = False
         self._status_checked_at = 0.0

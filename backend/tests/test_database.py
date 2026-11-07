@@ -106,6 +106,34 @@ class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.db.delete_chat(chat["id"]))
         self.assertFalse(await self.db.delete_chat(chat["id"]))
 
+    async def test_account_cleanup_removes_only_the_users_local_data(self):
+        alice_chat = await self.db.create_chat(user_email="alice@example.com")
+        bob_chat = await self.db.create_chat(user_email="bob@example.com")
+        await self.db.add_message(alice_chat["id"], "user", "Alice's private message")
+        await self.db.add_message(bob_chat["id"], "user", "Keep Bob's message")
+        await self.db.add_memory("Alice's private memory", user_email="alice@example.com")
+        await self.db.add_memory("Keep Bob's memory", user_email="bob@example.com")
+
+        await self.db.delete_local_user_data("alice@example.com")
+
+        self.assertEqual(await self.db.get_chats("alice@example.com"), [])
+        self.assertEqual(
+            [chat["id"] for chat in await self.db.get_chats("bob@example.com")],
+            [bob_chat["id"]],
+        )
+        self.assertEqual(await self.db.get_all_memories("alice@example.com"), [])
+        self.assertEqual(
+            [memory["memory_text"] for memory in await self.db.get_all_memories("bob@example.com")],
+            ["Keep Bob's memory"],
+        )
+        self.assertEqual(
+            [
+                message["content"]
+                for message in await self.db.get_messages(bob_chat["id"])
+            ],
+            ["Keep Bob's message"],
+        )
+
     async def test_search_escapes_like_wildcards_and_excludes_chat(self):
         first = await self.db.create_chat(title="first")
         second = await self.db.create_chat(title="second")
