@@ -912,6 +912,7 @@ export default function Home() {
                 sources: capturedSources,
                 metadata: {
                   model: imageAttachment ? "qwen/qwen3.8-27b" : selectedModel,
+                  ...(data.metadata ?? {}),
                 },
                 created_at: new Date().toISOString(),
               };

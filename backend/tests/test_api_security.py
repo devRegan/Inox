@@ -13,6 +13,7 @@ from main import (
     SESSION_TOKEN,
     UpdateChatRequest,
     VerifiedSupabaseUser,
+    _is_pdf_generation_request,
     app,
     db,
     verify_supabase_access_token,
@@ -103,6 +104,77 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(captured["temperature"], 0.5)
         self.assertEqual(captured["max_tokens"], 6000)
         self.assertIn("Write a project proposal", captured["messages"][1]["content"])
+
+    def test_pdf_request_uses_chat_context_and_marks_response_for_download(self):
+        chat = {
+            "id": "pdf-chat",
+            "title": "Cars and society",
+            "model": "openai/gpt-oss-120b",
+            "system_prompt": "",
+        }
+        saved_user_message = {
+            "id": "user-message",
+            "role": "user",
+            "content": "Make a PDF about cars based on this chat",
+        }
+        saved_assistant_message = {
+            "id": "assistant-message",
+            "role": "assistant",
+            "content": "# The Automobile\n\nA complete essay.",
+        }
+        history = [
+            {
+                "id": f"history-{index}",
+                "role": "user" if index % 2 == 0 else "assistant",
+                "content": f"Conversation insight {index}",
+            }
+            for index in range(22)
+        ] + [saved_user_message]
+        captured = {}
+
+        async def fake_stream(messages, model):
+            captured["messages"] = messages
+            yield "# The Automobile\n\nA complete essay."
+
+        with (
+            patch("main.db.get_chat", new=AsyncMock(return_value=chat)),
+            patch(
+                "main.db.add_message",
+                new=AsyncMock(side_effect=[saved_user_message, saved_assistant_message]),
+            ) as add_message,
+            patch("main.db.get_messages", new=AsyncMock(return_value=history)),
+            patch("main.should_trigger_search", return_value=False),
+            patch("main.stream_groq_completion", side_effect=fake_stream),
+            patch("main.auto_extract_and_learn", new=AsyncMock(return_value=None)),
+        ):
+            response = self.client.post(
+                "/api/chat/stream",
+                headers=self.auth_headers,
+                json={
+                    "message": "Make a PDF about cars based on this chat",
+                    "chat_id": "pdf-chat",
+                    "enable_memory": False,
+                    "enable_web_search": False,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('"document_pdf": true', response.text)
+        self.assertIn('"document_title": "The Automobile"', response.text)
+        self.assertEqual(
+            [message["content"] for message in captured["messages"][1:]],
+            [message["content"] for message in history],
+        )
+        self.assertIn("focus only on the topic or scope", captured["messages"][0]["content"])
+        self.assertEqual(
+            add_message.await_args_list[1].kwargs["metadata"]["document_pdf"],
+            True,
+        )
+
+    def test_pdf_request_detection_avoids_unrelated_pdf_questions(self):
+        self.assertTrue(_is_pdf_generation_request("Make me a PDF about cars"))
+        self.assertTrue(_is_pdf_generation_request("Create a PDF from this conversation"))
+        self.assertFalse(_is_pdf_generation_request("What is a PDF file?"))
 
     def test_document_pdf_download_formats_generated_content(self):
         response = self.client.post(

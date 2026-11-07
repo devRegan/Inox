@@ -155,31 +155,6 @@ export async function fetchOlderMessages(
   return res.json();
 }
 
-export async function generateDocument(
-  prompt: string,
-  model: string
-): Promise<string> {
-  const res = await apiFetch(
-    `${BACKEND_URL}/api/documents/generate`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: jsonStringifySafe({ prompt, model }),
-    }
-  );
-  if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as
-      | { detail?: string }
-      | null;
-    throw new Error(data?.detail || "Could not generate the document.");
-  }
-  const data = (await res.json()) as { content?: unknown };
-  if (typeof data.content !== "string" || !data.content.trim()) {
-    throw new Error("The AI service returned an empty document.");
-  }
-  return data.content;
-}
-
 export async function downloadDocumentPdf(
   title: string,
   content: string

@@ -97,6 +97,61 @@ if FRONTEND_URL:
     ALLOWED_FRONTEND_ORIGINS.add(FRONTEND_URL)
 SESSION_TOKEN = secrets.token_urlsafe(32)
 ACCOUNT_DELETE_CONFIRMATION = "Yes delete account"
+PDF_REQUEST_ACTION_PATTERN = re.compile(
+    r"\b(?:make|create|generate|write|prepare|turn|convert|export|download|"
+    r"build|need|want|give|provide)\b.{0,100}\bpdf\b",
+    re.IGNORECASE,
+)
+PDF_REQUEST_TOPIC_PATTERN = re.compile(
+    r"\bpdf\b.{0,100}\b(?:about|on|from|based|using|please|for|of)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_pdf_generation_request(message: str) -> bool:
+    return bool(
+        PDF_REQUEST_ACTION_PATTERN.search(message)
+        or PDF_REQUEST_TOPIC_PATTERN.search(message)
+    )
+
+
+def _document_title_from_content(content: str, fallback: str) -> str:
+    heading = re.search(r"^\s*#\s+(.+?)\s*$", content, re.MULTILINE)
+    if heading:
+        return heading.group(1).strip()[:200]
+    return fallback[:200]
+
+
+async def _get_document_chat_history(chat_id: str) -> List[Dict[str, Any]]:
+    messages = await db.get_messages(chat_id, limit=101)
+    character_count = sum(len(str(message.get("content", ""))) for message in messages)
+    while (
+        messages
+        and len(messages) >= 101
+        and character_count < 48000
+    ):
+        oldest_created_at = messages[0].get("created_at")
+        if not isinstance(oldest_created_at, str):
+            break
+        older_messages = await db.get_messages(
+            chat_id,
+            limit=101,
+            before=oldest_created_at,
+        )
+        if (
+            not older_messages
+            or older_messages[-1].get("created_at", "") >= oldest_created_at
+        ):
+            break
+        messages = older_messages + messages
+        character_count += sum(
+            len(str(message.get("content", ""))) for message in older_messages
+        )
+
+    while len(messages) > 1 and character_count > 60000:
+        removed = messages.pop(0)
+        character_count -= len(str(removed.get("content", "")))
+    return messages
 
 # Enable CORS for Next.js frontend (default port 3000 and any local port)
 app.add_middleware(
@@ -724,6 +779,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
         chat_id = payload.chat_id or ("temporary-chat" if payload.temporary else None)
         retry_message_id = payload.retry_message_id
         user_message_id: Optional[str] = None
+        pdf_request = _is_pdf_generation_request(payload.message)
 
         if retry_message_id and payload.image_data:
             yield f"data: {json.dumps({'type': 'error', 'message': 'Image attachments cannot be retried after they are sent; attach the image again in a new message.'})}\n\n"
@@ -862,7 +918,11 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 elif retry_index >= 0:
                     history_msgs.pop(retry_index)
         else:
-            history_msgs = await db.get_messages(chat_id, limit=20)
+            history_msgs = (
+                await _get_document_chat_history(chat_id)
+                if pdf_request
+                else await db.get_messages(chat_id, limit=20)
+            )
         llm_messages: List[Dict[str, Any]] = []
 
         chat_obj = (
@@ -875,6 +935,21 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             if payload.system_prompt is not None
             else (chat_obj or {}).get("system_prompt", "")
         )
+        if pdf_request:
+            custom_prompt = "\n".join(
+                part
+                for part in (
+                    custom_prompt,
+                    "The user requested a downloadable PDF. Write the finished "
+                    "document itself in polished Markdown with a clear title heading. "
+                    "Use the conversation history as source context, but focus only "
+                    "on the topic or scope requested in the latest message; do not "
+                    "combine unrelated topics from this chat. If the user refers to "
+                    "the conversation generally, synthesize its relevant themes. "
+                    "Do not add a conversational preamble or a separate summary.",
+                )
+                if part
+            )
         style_instructions = {
             "professional": "Use a professional, clear, and courteous tone.",
             "casual": "Use a friendly, conversational tone.",
@@ -899,7 +974,8 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
         )
         llm_messages.append({"role": "system", "content": system_instruction})
 
-        for msg in history_msgs[-20:]:
+        context_history = history_msgs if pdf_request else history_msgs[-20:]
+        for msg in context_history:
             if msg.get("id") == retry_message_id:
                 continue
             role = msg.get("role")
@@ -959,6 +1035,15 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             yield f"data: {json.dumps({'type': 'error', 'message': 'The model returned an empty response.'})}\n\n"
             return
 
+        document_metadata: Dict[str, Any] = {}
+        if pdf_request:
+            document_metadata = {
+                "document_pdf": True,
+                "document_title": _document_title_from_content(
+                    completed_text, "Chat document"
+                ),
+            }
+
         # 7. Persist assistant message in database
         saved_msg = None
         if not payload.temporary:
@@ -967,7 +1052,11 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 role="assistant",
                 content=completed_text,
                 sources=sources_list,
-                metadata={"model": chosen_model, "has_search": bool(sources_list)},
+                metadata={
+                    "model": chosen_model,
+                    "has_search": bool(sources_list),
+                    **document_metadata,
+                },
             )
         if retry_message_id and not payload.temporary:
             await db.delete_message(
@@ -998,6 +1087,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             "chat_id": chat_id,
             "message_id": saved_msg["id"] if saved_msg else None,
             "title": chat_title,
+            "metadata": document_metadata,
         }
         yield f"data: {json.dumps(done_event)}\n\n"
 

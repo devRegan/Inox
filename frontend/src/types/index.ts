@@ -82,6 +82,7 @@ export interface StreamEvent {
   chat?: Chat;
   message?: Message | string;
   token?: string;
+  metadata?: Record<string, string | number | boolean | null>;
   stage?: StreamStatus["stage"];
   detail?: string;
   sources?: SourceCitation[];
