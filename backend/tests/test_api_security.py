@@ -87,14 +87,15 @@ class LocalApiSecurityTests(unittest.TestCase):
             patch("main.SUPABASE_URL", "https://supabase.example"),
             patch("main.SUPABASE_SECRET_KEY", "service-role-test-key"),
             patch(
-                "main.httpx.AsyncClient.delete",
+                "main.httpx.AsyncClient.request",
                 new=AsyncMock(
-                    side_effect=[
-                        SimpleNamespace(status_code=204),
-                        SimpleNamespace(status_code=200),
-                    ]
+                    return_value=SimpleNamespace(status_code=204)
                 ),
             ) as delete_request,
+            patch(
+                "main.httpx.AsyncClient.delete",
+                new=AsyncMock(return_value=SimpleNamespace(status_code=200)),
+            ) as delete_user_request,
             patch(
                 "main.db.delete_local_user_data",
                 new=AsyncMock(),
@@ -109,10 +110,11 @@ class LocalApiSecurityTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"success": True})
-        storage_delete = delete_request.await_args_list[0]
+        storage_delete = delete_request.await_args
+        self.assertEqual(storage_delete.args[0], "DELETE")
         self.assertIn(
             "/storage/v1/object/profile-photos",
-            storage_delete.args[0],
+            storage_delete.args[1],
         )
         self.assertEqual(
             storage_delete.kwargs["json"],
@@ -120,7 +122,7 @@ class LocalApiSecurityTests(unittest.TestCase):
         )
         self.assertIn(
             "/auth/v1/admin/users/alice-user-id",
-            delete_request.await_args_list[1].args[0],
+            delete_user_request.await_args.args[0],
         )
         delete_local_user_data.assert_awaited_once_with("alice@example.com")
 
@@ -167,6 +169,21 @@ class LocalApiSecurityTests(unittest.TestCase):
         )
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(blocked.status_code, 400)
+
+    def test_account_delete_cors_preflight_allows_auth_headers(self):
+        response = self.client.options(
+            "/api/account",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "DELETE",
+                "Access-Control-Request-Headers": (
+                    "authorization,content-type,x-supabase-access-token"
+                ),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), "http://localhost:3000")
 
     def test_chat_updates_and_response_preferences_are_validated(self):
         self.assertNotIn("is_archived", UpdateChatRequest.model_fields)

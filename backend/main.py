@@ -390,7 +390,8 @@ async def delete_account(payload: DeleteAccountRequest, request: Request):
 
     try:
         async with db._http_client(timeout=10.0) as client:
-            storage_response = await client.delete(
+            storage_response = await client.request(
+                "DELETE",
                 storage_url,
                 headers=admin_headers,
                 json={"prefixes": [storage_path]},

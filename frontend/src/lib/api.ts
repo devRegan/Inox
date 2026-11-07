@@ -13,6 +13,12 @@ const BACKEND_URL =
 
 let sessionTokenRequest: Promise<string> | null = null;
 
+function backendConnectionError(): Error {
+  return new Error(
+    `Could not reach the Ionx backend at ${BACKEND_URL}. Confirm the Render backend is running, NEXT_PUBLIC_BACKEND_URL points to its public URL, and the backend FRONTEND_URL exactly matches this deployed frontend's origin.`
+  );
+}
+
 async function getSessionToken(): Promise<string> {
   if (!sessionTokenRequest) {
     sessionTokenRequest = fetch(`${BACKEND_URL}/api/session`, {
@@ -26,6 +32,7 @@ async function getSessionToken(): Promise<string> {
       })
       .catch((error: unknown) => {
         sessionTokenRequest = null;
+        if (error instanceof TypeError) throw backendConnectionError();
         throw error;
       });
   }
@@ -48,7 +55,12 @@ export async function apiFetch(
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
     headers.set("X-Supabase-Access-Token", data.session.access_token);
-    return fetch(input, { ...init, headers });
+    try {
+      return await fetch(input, { ...init, headers });
+    } catch (error) {
+      if (error instanceof TypeError) throw backendConnectionError();
+      throw error;
+    }
   };
   let response = await send(await getSessionToken());
   if (response.status === 401) {
