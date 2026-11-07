@@ -155,25 +155,53 @@ export async function fetchOlderMessages(
   return res.json();
 }
 
-export async function exportChatPdf(chatId: string): Promise<void> {
+export async function generateDocument(
+  prompt: string,
+  model: string
+): Promise<string> {
   const res = await apiFetch(
-    `${BACKEND_URL}/api/chats/${encodeURIComponent(chatId)}/export/pdf`,
-    { cache: "no-store" }
+    `${BACKEND_URL}/api/documents/generate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: jsonStringifySafe({ prompt, model }),
+    }
   );
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as
       | { detail?: string }
       | null;
-    throw new Error(data?.detail || "Could not generate the chat PDF.");
+    throw new Error(data?.detail || "Could not generate the document.");
+  }
+  const data = (await res.json()) as { content?: unknown };
+  if (typeof data.content !== "string" || !data.content.trim()) {
+    throw new Error("The AI service returned an empty document.");
+  }
+  return data.content;
+}
+
+export async function downloadDocumentPdf(
+  title: string,
+  content: string
+): Promise<void> {
+  const res = await apiFetch(`${BACKEND_URL}/api/documents/pdf`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: jsonStringifySafe({ title, content }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as
+      | { detail?: string }
+      | null;
+    throw new Error(data?.detail || "Could not generate the PDF.");
   }
   if (!res.headers.get("content-type")?.includes("application/pdf")) {
     throw new Error("The backend returned an invalid PDF response.");
   }
-
   const filenameHeader = res.headers.get("content-disposition") || "";
   const encodedFilename = filenameHeader.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   const plainFilename = filenameHeader.match(/filename="([^"]+)"/i)?.[1];
-  let filename = "ionx-chat.pdf";
+  let filename = "ionx-document.pdf";
   if (encodedFilename) {
     try {
       filename = decodeURIComponent(encodedFilename);

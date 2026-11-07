@@ -41,7 +41,7 @@ from groq_client import (
     stream_groq_completion,
 )
 from memory import auto_extract_and_learn, retrieve_relevant_memory_context
-from pdf_export import build_chat_pdf
+from pdf_export import build_document_pdf
 from search import (
     execute_tavily_search,
     format_search_context,
@@ -105,6 +105,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Supabase-Access-Token"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -350,6 +351,39 @@ class SaveTemporaryChatRequest(BaseModel):
         return model
 
 
+class GenerateDocumentRequest(BaseModel):
+    prompt: str = Field(..., min_length=3, max_length=12000)
+    model: str = DEFAULT_MODEL
+
+    @field_validator("prompt")
+    @classmethod
+    def validate_prompt(cls, prompt: str) -> str:
+        prompt = prompt.strip()
+        if len(prompt) < 3:
+            raise ValueError("Describe the document you want to create")
+        return prompt
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, model: str) -> str:
+        if model not in {item["id"] for item in AVAILABLE_MODELS}:
+            raise ValueError("Unsupported model")
+        return model
+
+
+class CreateDocumentPdfRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    content: str = Field(..., min_length=1, max_length=50000)
+
+    @field_validator("title", "content")
+    @classmethod
+    def validate_nonblank_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field must not be blank")
+        return value
+
+
 # ----------------- Status & Models Endpoints -----------------
 
 
@@ -538,16 +572,66 @@ async def get_older_chat_messages(
     }
 
 
-@app.get("/api/chats/{chat_id}/export/pdf")
-async def export_chat_pdf(chat_id: str, request: Request):
-    chat = await db.get_chat(chat_id, user_email=request.state.user_email)
-    if not chat:
-        raise HTTPException(status_code=404, detail="Chat not found")
+@app.post("/api/documents/generate")
+async def generate_document(payload: GenerateDocumentRequest):
+    generated_content: List[str] = []
+    content_length = 0
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are Ionx, a professional document writer. Create the complete "
+                "document requested by the user. Return only the finished document "
+                "in well-structured Markdown, beginning with a clear title heading. "
+                "Do not include conversational preambles or claim unsupported facts. "
+                "Use placeholders when the user has not supplied necessary specifics."
+            ),
+        },
+        {"role": "user", "content": payload.prompt.strip()},
+    ]
+    try:
+        async for token in stream_groq_completion(
+            messages=messages,
+            model=payload.model,
+            temperature=0.5,
+            max_tokens=6000,
+        ):
+            content_length += len(token)
+            if content_length > 50000:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Generated document exceeded the supported size. Try a shorter prompt.",
+                )
+            generated_content.append(token)
+    except RuntimeError as error:
+        logging.warning("Document generation failed: %s", error)
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service could not generate the document. Please try again.",
+        ) from error
+    except httpx.HTTPError as error:
+        logging.warning("Document generation request failed: %s", error)
+        raise HTTPException(
+            status_code=502,
+            detail="Could not reach the AI service. Please try again.",
+        ) from error
 
-    messages = await db.get_messages(chat_id)
-    pdf_content = await run_in_threadpool(build_chat_pdf, chat, messages)
-    safe_title = re.sub(r"[^A-Za-z0-9._-]+", "-", str(chat.get("title") or "chat"))
-    safe_title = safe_title.strip("-._")[:80] or "chat"
+    content = "".join(generated_content).strip()
+    if not content:
+        raise HTTPException(
+            status_code=502,
+            detail="The AI service returned an empty document. Please try again.",
+        )
+    return {"content": content}
+
+
+@app.post("/api/documents/pdf")
+async def download_document_pdf(payload: CreateDocumentPdfRequest):
+    pdf_content = await run_in_threadpool(
+        build_document_pdf, payload.title.strip(), payload.content
+    )
+    safe_title = re.sub(r"[^A-Za-z0-9._-]+", "-", payload.title)
+    safe_title = safe_title.strip("-._")[:80] or "document"
     filename = f"{safe_title}.pdf"
     encoded_filename = quote(filename, safe="")
     return StreamingResponse(

@@ -4,11 +4,9 @@ import re
 from importlib.resources import files
 from pathlib import Path
 from threading import Lock
-from typing import Any, Dict, Iterable, List, Optional
-from urllib.parse import urlsplit
+from typing import Any, Dict, Iterable, List
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
@@ -177,7 +175,7 @@ def _page_footer(canvas: Any, document: Any) -> None:
     canvas.restoreState()
 
 
-def build_chat_pdf(chat: Dict[str, Any], messages: List[Dict[str, Any]]) -> bytes:
+def build_document_pdf(title: str, content: str) -> bytes:
     font_name = _register_fonts()
     buffer = io.BytesIO()
     document = SimpleDocTemplate(
@@ -187,42 +185,13 @@ def build_chat_pdf(chat: Dict[str, Any], messages: List[Dict[str, Any]]) -> byte
         leftMargin=0.7 * inch,
         topMargin=0.7 * inch,
         bottomMargin=0.8 * inch,
-        title=str(chat.get("title") or "Ionx conversation"),
+        title=title,
         author="Ionx",
-        subject="Chat conversation export",
+        subject="AI-generated document",
     )
 
     base_styles = getSampleStyleSheet()
     styles = {
-        "title": ParagraphStyle(
-            "IonxTitle",
-            parent=base_styles["Title"],
-            fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
-            fontSize=20,
-            leading=25,
-            alignment=TA_LEFT,
-            textColor=colors.HexColor("#172033"),
-            spaceAfter=5,
-        ),
-        "subtitle": ParagraphStyle(
-            "IonxSubtitle",
-            parent=base_styles["Normal"],
-            fontName=font_name,
-            fontSize=9,
-            textColor=colors.HexColor("#667085"),
-            spaceAfter=16,
-        ),
-        "speaker": ParagraphStyle(
-            "IonxSpeaker",
-            parent=base_styles["Normal"],
-            fontName=f"{font_name}-Bold" if font_name != "Helvetica" else "Helvetica-Bold",
-            fontSize=10,
-            leading=13,
-            textColor=colors.HexColor("#315da8"),
-            spaceBefore=11,
-            spaceAfter=4,
-            keepWithNext=True,
-        ),
         "body": ParagraphStyle(
             "IonxBody",
             parent=base_styles["BodyText"],
@@ -280,51 +249,9 @@ def build_chat_pdf(chat: Dict[str, Any], messages: List[Dict[str, Any]]) -> byte
         ),
     }
 
-    title = _supported_text(
-        str(chat.get("title") or "Ionx conversation"), font_name
+    story = list(
+        _message_content_flowables(_supported_text(content, font_name), styles)
     )
-    exported_messages = [
-        message for message in messages if message.get("role") in {"user", "assistant"}
-    ]
-    story: List[Any] = [
-        Paragraph(_inline_markup(title), styles["title"]),
-        Paragraph(
-            f"{len(exported_messages)} messages &nbsp;&bull;&nbsp; "
-            f"Created {html.escape(_supported_text(str(chat.get('created_at') or ''), font_name))}",
-            styles["subtitle"],
-        ),
-    ]
-
-    for message in exported_messages:
-        role = message.get("role")
-        speaker = "You" if role == "user" else "Ionx"
-        story.append(Paragraph(speaker, styles["speaker"]))
-        story.extend(
-            _message_content_flowables(
-                _supported_text(str(message.get("content") or ""), font_name),
-                styles,
-            )
-        )
-
-        sources = message.get("sources")
-        if isinstance(sources, list):
-            for source in sources:
-                if not isinstance(source, dict):
-                    continue
-                source_url = source.get("url")
-                source_title = source.get("title") or source_url
-                if (
-                    not isinstance(source_url, str)
-                    or urlsplit(source_url).scheme.lower() not in {"http", "https"}
-                ):
-                    continue
-                story.append(
-                    Paragraph(
-                        f'<link href="{html.escape(source_url, quote=True)}" '
-                        f'color="#315da8">{html.escape(_supported_text(str(source_title), font_name))}</link>',
-                        styles["body"],
-                    )
-                )
 
     document.build(story, onFirstPage=_page_footer, onLaterPages=_page_footer)
     return buffer.getvalue()

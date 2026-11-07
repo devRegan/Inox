@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Download, LoaderCircle } from "lucide-react";
 import LocalIcon from "@/components/LocalIcon";
-import { exportChatPdf } from "@/lib/api";
+import { downloadDocumentPdf, generateDocument } from "@/lib/api";
 import { Message, ModelInfo, ResponsePreferences, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
 
@@ -124,8 +124,13 @@ export default function ChatArea({
   const [savingInstructions, setSavingInstructions] = useState(false);
   const [instructionSaveError, setInstructionSaveError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
-  const [exportingPdf, setExportingPdf] = useState(false);
-  const [pdfExportError, setPdfExportError] = useState<string | null>(null);
+  const [documentModalOpen, setDocumentModalOpen] = useState(false);
+  const [documentPrompt, setDocumentPrompt] = useState("");
+  const [documentTitle, setDocumentTitle] = useState("Untitled document");
+  const [documentContent, setDocumentContent] = useState("");
+  const [generatingDocument, setGeneratingDocument] = useState(false);
+  const [downloadingDocument, setDownloadingDocument] = useState(false);
+  const [documentError, setDocumentError] = useState<string | null>(null);
   const conversationRiverRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -328,19 +333,39 @@ export default function ChatArea({
     }
   };
 
-  const handleExportPdf = async () => {
-    if (!currentChatId || exportingPdf) return;
-    setExportingPdf(true);
-    setPdfExportError(null);
+  const handleGenerateDocument = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!documentPrompt.trim() || generatingDocument) return;
+    setGeneratingDocument(true);
+    setDocumentError(null);
     try {
-      await exportChatPdf(currentChatId);
+      const content = await generateDocument(documentPrompt.trim(), selectedModel);
+      setDocumentContent(content);
+      const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim();
+      if (title) setDocumentTitle(title.slice(0, 200));
     } catch (error) {
-      console.error("Could not export chat PDF:", error);
-      setPdfExportError(
-        error instanceof Error ? error.message : "Could not generate the chat PDF."
+      console.error("Could not generate document:", error);
+      setDocumentError(
+        error instanceof Error ? error.message : "Could not generate the document."
       );
     } finally {
-      setExportingPdf(false);
+      setGeneratingDocument(false);
+    }
+  };
+
+  const handleDownloadDocument = async () => {
+    if (!documentContent.trim() || !documentTitle.trim() || downloadingDocument) return;
+    setDownloadingDocument(true);
+    setDocumentError(null);
+    try {
+      await downloadDocumentPdf(documentTitle.trim(), documentContent);
+    } catch (error) {
+      console.error("Could not download document PDF:", error);
+      setDocumentError(
+        error instanceof Error ? error.message : "Could not generate the PDF."
+      );
+    } finally {
+      setDownloadingDocument(false);
     }
   };
 
@@ -441,29 +466,6 @@ export default function ChatArea({
                 className="rounded-md border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {isSavingTemporaryChat ? "Saving..." : "Save chat"}
-              </button>
-            </div>
-          ) : currentChatId ? (
-            <div className="flex min-w-0 items-center gap-2">
-              {pdfExportError && (
-                <span role="alert" className="max-w-56 truncate text-[10px] text-error">
-                  {pdfExportError}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleExportPdf()}
-                disabled={exportingPdf || isStreaming || messages.length === 0}
-                aria-label={exportingPdf ? "Generating chat PDF" : "Download chat as PDF"}
-                className="flex shrink-0 items-center gap-1.5 rounded-md border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
-                title="Download the complete conversation as a PDF"
-              >
-                {exportingPdf ? (
-                  <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Download aria-hidden="true" className="h-3.5 w-3.5" />
-                )}
-                {exportingPdf ? "Preparing..." : "Download PDF"}
               </button>
             </div>
           ) : null}
@@ -872,6 +874,24 @@ export default function ChatArea({
                     <div className="p-1">
                       <button
                         type="button"
+                        onClick={() => {
+                          setDocumentPrompt(inputText);
+                          setDocumentContent("");
+                          setDocumentTitle("Untitled document");
+                          setDocumentError(null);
+                          setDocumentModalOpen(true);
+                          setToolsMenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-on-surface hover:bg-surface-bright"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">description</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xs font-medium">Create PDF document</span>
+                          <span className="block text-[10px] text-outline">Generate, preview, and download</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
                         aria-pressed={webSearchEnabled}
                         onClick={onToggleWebSearch}
                         className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
@@ -1204,6 +1224,109 @@ export default function ChatArea({
           </div>
         </div>
       </main>
+      {documentModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3 sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !generatingDocument && !downloadingDocument) {
+              setDocumentModalOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-document-title"
+            className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-white/10 bg-surface-container-lowest shadow-2xl"
+          >
+            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-6">
+              <div>
+                <h2 id="create-document-title" className="text-base font-semibold text-on-surface">
+                  Create a PDF document
+                </h2>
+                <p className="mt-0.5 text-xs text-on-surface-variant">
+                  Describe the document and Ionx will draft it for you.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close document creator"
+                disabled={generatingDocument || downloadingDocument}
+                onClick={() => setDocumentModalOpen(false)}
+                className="rounded-md p-1.5 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface disabled:opacity-40"
+              >
+                <LocalIcon icon="x" className="h-4 w-4" />
+              </button>
+            </header>
+            <div className="overflow-y-auto px-4 py-4 sm:px-6">
+              <form onSubmit={(event) => void handleGenerateDocument(event)} className="space-y-3">
+                <label className="block space-y-1.5 text-xs font-medium text-on-surface">
+                  What should the document be about?
+                  <textarea
+                    value={documentPrompt}
+                    onChange={(event) => setDocumentPrompt(event.target.value)}
+                    maxLength={12000}
+                    rows={4}
+                    placeholder="Example: Write a concise project proposal for a community garden, including goals, timeline, budget assumptions, and next steps."
+                    className="w-full resize-y rounded-md border border-white/10 bg-surface-container px-3 py-2 text-sm font-normal text-on-surface placeholder:text-outline focus:border-white/30 focus:outline-none"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-outline">
+                    Uses {getModelDisplayName(activeModelObj)}. Generated drafts are not saved to chat history.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={generatingDocument || !documentPrompt.trim()}
+                    className="flex items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-on-surface hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {generatingDocument && (
+                      <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {generatingDocument ? "Generating..." : documentContent ? "Regenerate draft" : "Generate draft"}
+                  </button>
+                </div>
+              </form>
+              {documentError && (
+                <p role="alert" className="mt-3 rounded-md border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
+                  {documentError}
+                </p>
+              )}
+              {documentContent && (
+                <section className="mt-5 space-y-3 border-t border-white/10 pt-4">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="min-w-0 flex-1 space-y-1.5 text-xs font-medium text-on-surface">
+                      PDF filename
+                      <input
+                        value={documentTitle}
+                        onChange={(event) => setDocumentTitle(event.target.value)}
+                        maxLength={200}
+                        className="w-full rounded-md border border-white/10 bg-surface-container px-3 py-2 text-sm font-normal text-on-surface focus:border-white/30 focus:outline-none"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadDocument()}
+                      disabled={downloadingDocument || !documentTitle.trim()}
+                      className="flex shrink-0 items-center gap-2 rounded-md border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-on-surface hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {downloadingDocument ? (
+                        <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                      )}
+                      {downloadingDocument ? "Preparing PDF..." : "Download PDF"}
+                    </button>
+                  </div>
+                  <div className="max-h-[42vh] overflow-y-auto rounded-lg border border-white/10 bg-surface-container p-4 sm:p-6">
+                    <MarkdownRenderer content={documentContent} />
+                  </div>
+                </section>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
