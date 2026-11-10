@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     full_name TEXT,
     avatar_url TEXT DEFAULT '',
     plan_tier TEXT NOT NULL DEFAULT 'free',
-    preferences JSONB NOT NULL DEFAULT '{"theme": "dark", "preferred_model": "openai/gpt-oss-120b", "web_search_enabled": false, "memory_enabled": true}'::jsonb,
+    preferences JSONB NOT NULL DEFAULT '{"theme": "dark", "preferred_model": "openai/gpt-oss-120b", "web_search_enabled": true, "memory_enabled": true}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -93,12 +93,12 @@ CREATE TABLE IF NOT EXISTS public.chats (
     title TEXT NOT NULL DEFAULT 'New Conversation',
     model TEXT NOT NULL DEFAULT 'openai/gpt-oss-120b',
     is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
-    system_prompt TEXT DEFAULT '',
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE public.chats DROP COLUMN IF EXISTS is_archived;
+ALTER TABLE public.chats DROP COLUMN IF EXISTS system_prompt;
 
 -- Ownership must always be supplied by the authenticated application request.
 -- Drop legacy defaults as well as avoiding them on newly created tables.
@@ -116,8 +116,8 @@ CREATE TABLE IF NOT EXISTS public.messages (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 5. Memories (Cross-Chat Long-Term Knowledge) Table
--- Enables the AI to retain facts, instructions, user preferences, and project context across all chats
+-- 5. Automatic cross-chat context table
+-- Stores learned facts and project context while the Memory setting is enabled.
 CREATE TABLE IF NOT EXISTS public.memories (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_email TEXT NOT NULL,
@@ -209,7 +209,7 @@ BEGIN
 END $$;
 
 ALTER TABLE public.profiles
-    ALTER COLUMN preferences SET DEFAULT '{"theme": "dark", "preferred_model": "openai/gpt-oss-120b", "web_search_enabled": false, "memory_enabled": true}'::jsonb,
+    ALTER COLUMN preferences SET DEFAULT '{"theme": "dark", "preferred_model": "openai/gpt-oss-120b", "web_search_enabled": true, "memory_enabled": true}'::jsonb,
     ALTER COLUMN preferences SET NOT NULL;
 ALTER TABLE public.chats
     ALTER COLUMN metadata SET DEFAULT '{}'::jsonb,
@@ -230,14 +230,10 @@ CREATE INDEX IF NOT EXISTS idx_memories_user_created
 
 CREATE INDEX IF NOT EXISTS idx_messages_fts
     ON public.messages USING gin(to_tsvector('english', content));
-CREATE INDEX IF NOT EXISTS idx_memories_fts
-    ON public.memories USING gin(to_tsvector('english', memory_text));
 CREATE INDEX IF NOT EXISTS idx_chats_title_trgm
     ON public.chats USING gin(title gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_messages_content_trgm
     ON public.messages USING gin(content gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS idx_memories_text_trgm
-    ON public.memories USING gin(memory_text gin_trgm_ops);
 
 -- Remove superseded single-column indexes created by earlier schema versions.
 DROP INDEX IF EXISTS public.idx_chats_user_email;
@@ -300,59 +296,7 @@ CREATE TRIGGER trigger_touch_chat_after_message_change
     FOR EACH ROW
     EXECUTE FUNCTION public.touch_chat_updated_at();
 
--- 8. Stored Procedure for Cross-Chat Memory Retrieval (FTS + Ranking)
-DROP FUNCTION IF EXISTS public.match_memories(TEXT, TEXT, INT);
-CREATE OR REPLACE FUNCTION public.match_memories(
-    query_text TEXT,
-    p_user_email TEXT,
-    match_limit INT DEFAULT 6
-)
-RETURNS TABLE (
-    id UUID,
-    memory_text TEXT,
-    category TEXT,
-    similarity REAL,
-    created_at TIMESTAMPTZ
-) LANGUAGE plpgsql
-SECURITY INVOKER
-SET search_path = ''
-AS $$
-DECLARE
-    search_text TEXT := left(btrim(COALESCE(query_text, '')), 500);
-    search_query TSQUERY := websearch_to_tsquery('english', search_text);
-    result_limit INT := GREATEST(1, LEAST(COALESCE(match_limit, 6), 50));
-BEGIN
-    IF search_text = '' THEN
-        RETURN;
-    END IF;
-
-    RETURN QUERY
-    SELECT
-        m.id,
-        m.memory_text,
-        m.category,
-        (
-            ts_rank_cd(to_tsvector('english', m.memory_text), search_query)
-            * m.importance_weight
-        )::REAL AS similarity,
-        m.created_at
-    FROM public.memories m
-    WHERE m.user_email = p_user_email
-      AND (
-          search_query @@ to_tsvector('english', m.memory_text)
-          OR m.memory_text ILIKE '%' || search_text || '%'
-      )
-    ORDER BY
-        (
-            ts_rank_cd(to_tsvector('english', m.memory_text), search_query)
-            * m.importance_weight
-        ) DESC,
-        m.created_at DESC
-    LIMIT result_limit;
-END;
-$$;
-
--- 9. Stored Procedure for Global Message Search across all chats
+-- 8. Stored Procedure for Global Message Search across all chats
 DROP FUNCTION IF EXISTS public.search_user_messages(TEXT, TEXT, INT);
 CREATE OR REPLACE FUNCTION public.search_user_messages(
     query_text TEXT,
@@ -402,13 +346,11 @@ BEGIN
 END;
 $$;
 
--- RPCs are only needed by authenticated clients and the trusted backend.
-REVOKE ALL ON FUNCTION public.match_memories(TEXT, TEXT, INT) FROM PUBLIC, anon;
+-- The trusted backend performs memory matching; message search is also exposed to clients.
 REVOKE ALL ON FUNCTION public.search_user_messages(TEXT, TEXT, INT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.match_memories(TEXT, TEXT, INT) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.search_user_messages(TEXT, TEXT, INT) TO authenticated, service_role;
 
--- 10. Row Level Security (RLS) Configuration
+-- 9. Row Level Security (RLS) Configuration
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
@@ -452,16 +394,13 @@ CREATE POLICY "Authenticated users manage own messages" ON public.messages
           AND c.user_email = (SELECT auth.jwt() ->> 'email')
     ));
 
-CREATE POLICY "Authenticated users manage own memories" ON public.memories
-    FOR ALL TO authenticated
-    USING (user_email = (SELECT auth.jwt() ->> 'email'))
-    WITH CHECK (user_email = (SELECT auth.jwt() ->> 'email'));
-
-REVOKE ALL ON TABLE public.profiles, public.chats, public.messages, public.memories
+REVOKE ALL ON TABLE public.profiles, public.chats, public.messages
     FROM PUBLIC, anon;
+REVOKE ALL ON TABLE public.memories FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE
-    ON TABLE public.profiles, public.chats, public.messages, public.memories
+    ON TABLE public.profiles, public.chats, public.messages
     TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.memories TO service_role;
 
 -- Public reads allow profile photos to render in the workspace; writes stay account-scoped.
 INSERT INTO storage.buckets (

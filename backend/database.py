@@ -65,7 +65,6 @@ class DatabaseService:
                 title TEXT,
                 model TEXT,
                 is_pinned INTEGER DEFAULT 0,
-                system_prompt TEXT DEFAULT '',
                 metadata TEXT DEFAULT '{}',
                 created_at TEXT,
                 updated_at TEXT
@@ -110,10 +109,10 @@ class DatabaseService:
         conn.commit()
         conn.close()
 
-    async def verify_supabase_tables(self) -> Dict[str, Any]:
+    async def verify_supabase_tables(self, force: bool = False) -> Dict[str, Any]:
         """Check cloud tables and migrate any SQLite-only records once."""
         async with self._status_lock:
-            if time.monotonic() - self._status_checked_at < 15:
+            if not force and time.monotonic() - self._status_checked_at < 60:
                 return self._status_details
 
             self._status_checked_at = time.monotonic()
@@ -213,12 +212,16 @@ class DatabaseService:
                             row[key] = {} if key == "metadata" else []
                 if table == "chats":
                     row.pop("is_archived", None)
+                    row.pop("system_prompt", None)
                 for key in ("is_pinned",):
                     if key in row:
                         row[key] = bool(row[key])
                 if table == "memories" and row.get("chat_id") not in local_chat_ids:
                     row["chat_id"] = None
                 normalized.append(row)
+
+            if not normalized:
+                continue
 
             for start in range(0, len(normalized), 100):
                 response = await client.post(
@@ -310,6 +313,7 @@ class DatabaseService:
                 item = dict(row)
                 item["is_pinned"] = bool(item["is_pinned"])
                 item.pop("is_archived", None)
+                item.pop("system_prompt", None)
                 try:
                     item["metadata"] = json.loads(item["metadata"] or "{}")
                 except json.JSONDecodeError:
@@ -324,7 +328,6 @@ class DatabaseService:
         title: str = "New Conversation",
         model: str = DEFAULT_MODEL,
         user_email: str = DEFAULT_USER_EMAIL,
-        system_prompt: str = "",
     ) -> Dict[str, Any]:
         """Create a new chat session."""
         chat_id = str(uuid.uuid4())
@@ -335,7 +338,6 @@ class DatabaseService:
             "title": title,
             "model": model,
             "is_pinned": False,
-            "system_prompt": system_prompt,
             "metadata": {},
             "created_at": now_iso,
             "updated_at": now_iso,
@@ -363,11 +365,10 @@ class DatabaseService:
         def save_chat():
             conn = sqlite3.connect(LOCAL_DB_PATH)
             conn.execute(
-                """INSERT INTO chats (id, user_email, title, model, is_pinned, system_prompt, metadata, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO chats (id, user_email, title, model, is_pinned, metadata, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    chat_id, user_email, title, model, 0, system_prompt,
-                    json.dumps({}), now_iso, now_iso,
+                    chat_id, user_email, title, model, 0, json.dumps({}), now_iso, now_iso,
                 ),
             )
             conn.commit()
@@ -416,6 +417,7 @@ class DatabaseService:
         d = dict(row)
         d["is_pinned"] = bool(d["is_pinned"])
         d.pop("is_archived", None)
+        d.pop("system_prompt", None)
         try:
             d["metadata"] = json.loads(d["metadata"] or "{}")
         except json.JSONDecodeError:
@@ -429,7 +431,7 @@ class DatabaseService:
         user_email: str = DEFAULT_USER_EMAIL,
     ) -> Optional[Dict[str, Any]]:
         """Update chat details (title, pinned status, model, etc.)."""
-        allowed = {"title", "is_pinned", "model", "system_prompt", "metadata"}
+        allowed = {"title", "is_pinned", "model", "metadata"}
         updates = {key: value for key, value in updates.items() if key in allowed}
         if not updates:
             return await self.get_chat(chat_id, user_email)
@@ -785,41 +787,6 @@ class DatabaseService:
 
         await self._run_local(save_memory)
         return payload
-
-    async def delete_memory(
-        self, memory_id: str, user_email: str = DEFAULT_USER_EMAIL
-    ) -> bool:
-        """Delete a persistent memory."""
-        await self.verify_supabase_tables()
-        if self.supabase_ready:
-            try:
-                async with self._http_client(timeout=8.0) as client:
-                    res = await client.delete(
-                        f"{self.supabase_url}/rest/v1/memories?id=eq.{memory_id}&user_email=eq.{user_email}",
-                        headers=self.headers,
-                    )
-                    if res.status_code == 200:
-                        return bool(res.json()) if res.content else True
-                    if res.status_code == 204:
-                        return True
-                    self._mark_cloud_operation_failed()
-                    logging.warning("Supabase delete_memory returned %s: %s", res.status_code, res.text)
-            except httpx.HTTPError as e:
-                self._mark_cloud_operation_failed()
-                logging.warning("Supabase delete_memory failed; using local storage: %s", e)
-
-        def remove_memory():
-            conn = sqlite3.connect(LOCAL_DB_PATH)
-            cursor = conn.execute(
-                "DELETE FROM memories WHERE id = ? AND user_email = ?",
-                (memory_id, user_email),
-            )
-            conn.commit()
-            changed = cursor.rowcount
-            conn.close()
-            return changed > 0
-
-        return await self._run_local(remove_memory)
 
     async def search_cross_chat_history(
         self,

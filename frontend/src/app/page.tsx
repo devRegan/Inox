@@ -11,10 +11,8 @@ import {
   AccountProfile,
   AppTheme,
   Chat,
-  Memory,
   Message,
   ModelInfo,
-  ResponsePreferences,
   SourceCitation,
   StreamEvent,
   StreamStatus,
@@ -27,14 +25,35 @@ import {
   fetchChatDetails,
   fetchChats,
   fetchOlderMessages,
-  fetchMemories,
-  fetchModels,
   fetchSupabaseStatus,
   saveTemporaryChat,
   updateChat,
 } from "@/lib/api";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+const AVAILABLE_MODEL_INFO: ModelInfo[] = [
+  {
+    id: "openai/gpt-oss-120b",
+    name: "GPT-OSS 120B (Groq)",
+    description: "Deep reasoning",
+    badge: "Flagship",
+    speed: "Ultra Fast",
+  },
+  {
+    id: "qwen/qwen3.8-27b",
+    name: "Qwen 3.8 27B (Groq)",
+    description: "Fast coding",
+    badge: "Fast",
+    speed: "Lightning",
+  },
+  {
+    id: "openai/gpt-oss-20b",
+    name: "GPT-OSS 20B (Groq)",
+    description: "Quick responses",
+    badge: "Compact",
+    speed: "Instant",
+  },
+];
 
 export default function Home() {
   const router = useRouter();
@@ -48,9 +67,9 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
-  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [models] = useState<ModelInfo[]>(AVAILABLE_MODEL_INFO);
   const [selectedModel, setSelectedModel] = useState<string>("openai/gpt-oss-120b");
-  const [enableWebSearch, setEnableWebSearch] = useState<boolean>(false);
+  const [enableWebSearch, setEnableWebSearch] = useState<boolean>(true);
   const [enableMemory, setEnableMemory] = useState<boolean>(true);
   const [profile, setProfile] = useState<AccountProfile>({
     displayName: "Your profile",
@@ -63,8 +82,7 @@ export default function Home() {
   });
   const [theme, setTheme] = useState<AppTheme>("dark");
 
-  // Cross-chat memory & Supabase status
-  const [memories, setMemories] = useState<Memory[]>([]);
+  // Supabase status is loaded only when settings are opened.
   const [supabaseReady, setSupabaseReady] = useState<boolean>(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
@@ -116,72 +134,13 @@ export default function Home() {
       active = false;
       subscription.unsubscribe();
     };
+
   }, [router]);
 
-  const loadInitialData = useCallback(async () => {
-    const [modelsResult, chatsResult, memoriesResult, supabaseResult] =
-      await Promise.allSettled([
-        fetchModels(),
-        fetchChats(),
-        fetchMemories(),
-        fetchSupabaseStatus(),
-      ]);
-
-    if (modelsResult.status === "fulfilled" && modelsResult.value.models?.length) {
-      setModels(modelsResult.value.models);
-      setSelectedModel(
-        modelsResult.value.default || modelsResult.value.models[0].id
-      );
-    } else {
-      if (modelsResult.status === "rejected") {
-        console.warn("Could not load models from backend:", modelsResult.reason);
-      }
-      setModels([
-        {
-          id: "openai/gpt-oss-120b",
-          name: "Ionx 3.5 Sonnet",
-          description: "Deep reasoning",
-          badge: "Flagship",
-          speed: "Ultra Fast",
-        },
-        {
-          id: "qwen/qwen3.8-27b",
-          name: "Qwen 3.8 27B",
-          description: "Fast coding",
-          badge: "Fast",
-          speed: "Lightning",
-        },
-        {
-          id: "openai/gpt-oss-20b",
-          name: "GPT-OSS 20B (Groq)",
-          description: "Quick responses",
-          badge: "Compact",
-          speed: "Instant",
-        },
-      ]);
-    }
-
-    if (chatsResult.status === "fulfilled") {
-      setChats(chatsResult.value);
-      currentChatIdRef.current = null;
-      setCurrentChatId(null);
-      setMessages([]);
-      setHasOlderMessages(false);
-    } else {
-      console.warn("Could not load chats:", chatsResult.reason);
-    }
-
-    if (memoriesResult.status === "fulfilled") {
-      setMemories(memoriesResult.value);
-    } else {
-      console.warn("Could not load memories:", memoriesResult.reason);
-    }
-
-    if (supabaseResult.status === "fulfilled") {
-      setSupabaseReady(Boolean(supabaseResult.value.ready));
-    } else {
-      console.warn("Could not check Supabase status:", supabaseResult.reason);
-    }
+  const loadInitialData = useCallback(() => {
+    void fetchChats()
+      .then((loadedChats) => setChats(loadedChats))
+      .catch((error: unknown) => console.warn("Could not load chats:", error));
   }, []);
 
   useEffect(() => {
@@ -241,6 +200,16 @@ export default function Home() {
         if (active && (storedTheme === "light" || storedTheme === "dark")) {
           setTheme(storedTheme);
           document.documentElement.classList.toggle("theme-light", storedTheme === "light");
+        }
+        const storedWebSearch = localStorage.getItem(
+          `ionx-feature-web-search-${authUserId}`
+        );
+        const storedMemory = localStorage.getItem(
+          `ionx-feature-memory-${authUserId}`
+        );
+        if (active) {
+          setEnableWebSearch(storedWebSearch !== "false");
+          setEnableMemory(storedMemory !== "false");
         }
       } catch (error) {
         console.error("Could not load local account preferences:", error);
@@ -376,8 +345,10 @@ export default function Home() {
     await deleteAccount();
     try {
       localStorage.removeItem(`ionx-account-profile-${authUser.id}`);
+      localStorage.removeItem(`ionx-feature-web-search-${authUser.id}`);
+      localStorage.removeItem(`ionx-feature-memory-${authUser.id}`);
     } catch (error) {
-      console.error("Could not clear local account profile data:", error);
+      console.error("Could not clear local account data:", error);
     }
     const { error } = await getSupabaseBrowserClient().auth.signOut({
       scope: "local",
@@ -402,6 +373,36 @@ export default function Home() {
     }
   };
 
+  const handleFeatureToggle = (
+    feature: "web-search" | "memory",
+    enabled: boolean
+  ): boolean => {
+    if (!authUserId) return false;
+    try {
+      localStorage.setItem(`ionx-feature-${feature}-${authUserId}`, String(enabled));
+      if (feature === "web-search") setEnableWebSearch(enabled);
+      else setEnableMemory(enabled);
+      return true;
+    } catch (error) {
+      console.error(`Could not save ${feature} preference:`, error);
+      return false;
+    }
+  };
+
+  const handleRefreshSupabaseStatus = useCallback(async () => {
+    const result = await fetchSupabaseStatus();
+    setSupabaseReady(Boolean(result.ready));
+  }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    setSettingsModalOpen(true);
+    void handleRefreshSupabaseStatus().catch((error: unknown) =>
+      console.warn("Could not check Supabase status:", error)
+    );
+  }, [handleRefreshSupabaseStatus]);
+
+  const chatDetailsCacheRef = useRef(new Map<string, Message[]>());
+
   const handleSelectChat = useCallback(async (chatId: string) => {
     if (isStreaming) return;
     setIsTemporaryChat(false);
@@ -409,9 +410,11 @@ export default function Home() {
     temporaryChatIdRef.current = null;
     currentChatIdRef.current = chatId;
     setCurrentChatId(chatId);
+    setMessages(chatDetailsCacheRef.current.get(chatId) || []);
     try {
       const details = await fetchChatDetails(chatId);
       if (currentChatIdRef.current !== chatId) return;
+      chatDetailsCacheRef.current.set(chatId, details.messages || []);
       setMessages(details.messages || []);
       setHasOlderMessages(details.has_more);
       setSelectedModel(details.chat.model);
@@ -431,14 +434,23 @@ export default function Home() {
     setCurrentChatId(null);
     setMessages([]);
     setHasOlderMessages(false);
+    const optimisticChat: Chat = {
+      id: `pending-${crypto.randomUUID()}`,
+      user_email: authUserEmail || "",
+      title: "New Conversation",
+      model: selectedModel,
+      is_pinned: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    setChats((previous) => [optimisticChat, ...previous]);
 
     const creation = createChat("New Conversation", selectedModel)
       .then((chat) => {
         setChats((previous) =>
-          [
-            chat,
-            ...previous.filter((existing) => existing.id !== chat.id),
-          ].sort((a, b) => {
+          [chat, ...previous.filter((existing) =>
+            existing.id !== chat.id && existing.id !== optimisticChat.id
+          )].sort((a, b) => {
             if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
             return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
           })
@@ -454,6 +466,7 @@ export default function Home() {
       })
       .catch((error: unknown) => {
         console.error("Could not create chat:", error);
+        setChats((previous) => previous.filter((chat) => chat.id !== optimisticChat.id));
         throw error;
       });
     chatCreationRef.current = creation;
@@ -465,7 +478,7 @@ export default function Home() {
         if (chatCreationRef.current === creation) chatCreationRef.current = null;
       }
     );
-  }, [isStreaming, selectedModel]);
+  }, [authUserEmail, isStreaming, selectedModel]);
 
   const handleNewTemporaryChat = useCallback(() => {
     if (isStreaming) return;
@@ -566,23 +579,34 @@ export default function Home() {
   };
 
   const handleDeleteChat = useCallback(async (chatId: string) => {
+    const deletedChat = chats.find((chat) => chat.id === chatId);
+    const remainingChats = chats.filter((chat) => chat.id !== chatId);
+    const wasActiveChat = currentChatIdRef.current === chatId;
+    setChats(remainingChats);
+    chatDetailsCacheRef.current.delete(chatId);
+    if (wasActiveChat) {
+      currentChatIdRef.current = null;
+      setCurrentChatId(null);
+      setMessages([]);
+      setHasOlderMessages(false);
+      if (remainingChats.length > 0) {
+        void handleSelectChat(remainingChats[0].id);
+      }
+    }
     try {
       await deleteChat(chatId);
-      setChats((prev) => {
-        const updated = prev.filter((c) => c.id !== chatId);
-        if (currentChatIdRef.current === chatId) {
-          if (updated.length > 0) {
-            void handleSelectChat(updated[0].id);
-          } else {
-            handleNewChat();
-          }
-        }
-        return updated;
-      });
+      if (wasActiveChat && remainingChats.length === 0) handleNewChat();
     } catch (err) {
-      console.error(err);
+      console.error("Could not delete chat:", err);
+      if (deletedChat) {
+        setChats((previous) => [deletedChat, ...previous].sort((a, b) => {
+          if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+          return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+        }));
+      }
+      if (wasActiveChat) void handleSelectChat(chatId);
     }
-  }, [handleNewChat, handleSelectChat]);
+  }, [chats, handleNewChat, handleSelectChat]);
 
   const handleExportChat = useCallback(async (chatId: string) => {
     try {
@@ -634,45 +658,51 @@ export default function Home() {
   }, []);
 
   const handleUpdateChatTitle = useCallback(async (chatId: string, newTitle: string) => {
+    const previousTitle = chats.find((chat) => chat.id === chatId)?.title;
+    setChats((previous) =>
+      previous.map((chat) => (chat.id === chatId ? { ...chat, title: newTitle } : chat))
+    );
     try {
       await updateChat(chatId, { title: newTitle });
-      setChats((prev) =>
-        prev.map((c) => (c.id === chatId ? { ...c, title: newTitle } : c))
-      );
     } catch (err) {
-      console.error(err);
+      console.error("Could not update chat title:", err);
+      if (previousTitle !== undefined) {
+        setChats((previous) =>
+          previous.map((chat) =>
+            chat.id === chatId && chat.title === newTitle
+              ? { ...chat, title: previousTitle }
+              : chat
+          )
+        );
+      }
     }
-  }, []);
+  }, [chats]);
 
   const handleTogglePin = useCallback(async (chatId: string, currentPinned: boolean) => {
+    setChats((previous) => {
+      const updated = previous.map((chat) =>
+        chat.id === chatId ? { ...chat, is_pinned: !currentPinned } : chat
+      );
+      return [...updated].sort((a, b) => {
+        if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      });
+    });
     try {
       await updateChat(chatId, { is_pinned: !currentPinned });
-      setChats((prev) => {
-        const updated = prev.map((c) =>
-          c.id === chatId ? { ...c, is_pinned: !currentPinned } : c
+    } catch (err) {
+      console.error("Could not update chat pin:", err);
+      setChats((previous) => {
+        const reverted = previous.map((chat) =>
+          chat.id === chatId ? { ...chat, is_pinned: currentPinned } : chat
         );
-        return [...updated].sort((a, b) => {
-          if (a.is_pinned !== b.is_pinned) {
-            return a.is_pinned ? -1 : 1;
-          }
+        return [...reverted].sort((a, b) => {
+          if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
           return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
         });
       });
-    } catch (err) {
-      console.error(err);
     }
   }, []);
-
-  const handleSaveChatSystemPrompt = async (systemPrompt: string) => {
-    if (!currentChatId) return;
-    const chatId = currentChatId;
-    await updateChat(chatId, { system_prompt: systemPrompt });
-    setChats((previous) =>
-      previous.map((chat) =>
-        chat.id === chatId ? { ...chat, system_prompt: systemPrompt } : chat
-      )
-    );
-  };
 
   const handleSelectModel = async (model: string) => {
     setSelectedModel(model);
@@ -696,11 +726,23 @@ export default function Home() {
     setStreamStatus({ stage: "idle", detail: "" });
   };
 
+  const handleCloseMobileSidebar = useCallback(
+    () => setMobileSidebarOpen(false),
+    []
+  );
+  const handleToggleDesktopSidebar = useCallback(
+    () => setDesktopSidebarOpen((open) => !open),
+    []
+  );
+  const handleOpenMobileSidebar = useCallback(
+    () => setMobileSidebarOpen(true),
+    []
+  );
+
   // Streaming message handler
   const handleSendMessage = async (
     text: string,
     retryMessageId?: string,
-    responsePreferences?: ResponsePreferences,
     imageAttachment?: { dataUrl: string; name: string }
   ) => {
     if (!text.trim() || isStreaming) return;
@@ -795,8 +837,6 @@ export default function Home() {
           model: selectedModel,
           enable_web_search: enableWebSearch,
           enable_memory: enableMemory,
-          response_tone: responsePreferences?.tone ?? "balanced",
-          response_length: responsePreferences?.length ?? "balanced",
           image_data: imageAttachment?.dataUrl,
           image_name: imageAttachment?.name,
           retry_message_id: retryMessageId,
@@ -930,13 +970,6 @@ export default function Home() {
                 );
               }
 
-              if (!sendingTemporaryChat) {
-                fetchMemories()
-                  .then(setMemories)
-                  .catch((error: unknown) =>
-                    console.warn("Could not refresh memories:", error)
-                  );
-              }
             }
           } catch (e) {
             console.error("Error parsing SSE JSON chunk:", e);
@@ -1013,13 +1046,13 @@ export default function Home() {
         onUpdateChatTitle={handleUpdateChatTitle}
         onTogglePin={handleTogglePin}
         onExportChat={handleExportChat}
-        onOpenSettings={() => setSettingsModalOpen(true)}
+        onOpenSettings={handleOpenSettings}
         profile={profile}
         accountEmail={authUser.email || ""}
         isOpenMobile={mobileSidebarOpen}
         isOpenDesktop={desktopSidebarOpen}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-        onToggleDesktop={() => setDesktopSidebarOpen((open) => !open)}
+        onCloseMobile={handleCloseMobileSidebar}
+        onToggleDesktop={handleToggleDesktopSidebar}
       />
 
       {/* Main Chat Workspace from Design.html */}
@@ -1030,10 +1063,8 @@ export default function Home() {
         currentChatTitle={currentChat?.title || ""}
         profileDisplayName={profile.displayName}
         profileAvatarDataUrl={profile.avatarDataUrl}
-        chatSystemPrompt={currentChat?.system_prompt || ""}
-        onSaveChatSystemPrompt={handleSaveChatSystemPrompt}
         isSidebarOpen={desktopSidebarOpen}
-        onToggleDesktopSidebar={() => setDesktopSidebarOpen((open) => !open)}
+        onToggleDesktopSidebar={handleToggleDesktopSidebar}
         messages={messages}
         hasOlderMessages={hasOlderMessages}
         loadingOlderMessages={loadingOlderMessages}
@@ -1041,17 +1072,13 @@ export default function Home() {
         models={models}
         selectedModel={selectedModel}
         onSelectModel={handleSelectModel}
-        webSearchEnabled={enableWebSearch}
-        memoryEnabled={enableMemory}
-        onToggleWebSearch={() => setEnableWebSearch((enabled) => !enabled)}
-        onToggleMemory={() => setEnableMemory((enabled) => !enabled)}
         onSendMessage={handleSendMessage}
         onNewChat={handleNewChat}
         isTemporaryChat={isTemporaryChat}
         onSaveTemporaryChat={() => void handleSaveTemporaryChat()}
         isSavingTemporaryChat={isSavingTemporaryChat}
         temporaryChatSaveError={temporaryChatSaveError}
-        onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+        onOpenMobileSidebar={handleOpenMobileSidebar}
         isStreaming={isStreaming}
         streamStatus={streamStatus}
         currentStreamContent={currentStreamContent}
@@ -1066,13 +1093,11 @@ export default function Home() {
           onClose={() => setSettingsModalOpen(false)}
           onSignOut={() => void handleSignOut()}
           onDeleteAccount={handleAccountDeletion}
-          memories={memories}
-          onRefreshMemories={() => fetchMemories().then(setMemories)}
           supabaseReady={supabaseReady}
-          onRefreshSupabaseStatus={async () => {
-            const res = await fetchSupabaseStatus();
-            setSupabaseReady(Boolean(res.ready));
-          }}
+          onRefreshSupabaseStatus={setSupabaseReady}
+          webSearchEnabled={enableWebSearch}
+          memoryEnabled={enableMemory}
+          onFeatureToggle={handleFeatureToggle}
           selectedModel={selectedModel}
           profile={profile}
           accountEmail={authUser.email || ""}

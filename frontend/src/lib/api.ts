@@ -1,7 +1,6 @@
 import {
   Chat,
   ChatDetails,
-  Memory,
   Message,
   ModelInfo,
   SourceCitation,
@@ -213,35 +212,6 @@ export async function deleteChat(chatId: string): Promise<boolean> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Failed to delete chat");
-  const data = await res.json();
-  return data.success;
-}
-
-export async function fetchMemories(): Promise<Memory[]> {
-  const res = await apiFetch(`${BACKEND_URL}/api/memories`, { cache: "no-store" });
-  if (!res.ok) throw new Error("Failed to fetch memories");
-  const data = await res.json();
-  return data.memories || [];
-}
-
-export async function addMemory(
-  memory_text: string,
-  category: string = "user_fact"
-): Promise<Memory> {
-  const res = await apiFetch(`${BACKEND_URL}/api/memories`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: jsonStringifySafe({ memory_text, category }),
-  });
-  if (!res.ok) throw new Error("Failed to add memory");
-  return res.json();
-}
-
-export async function deleteMemory(memoryId: string): Promise<boolean> {
-  const res = await apiFetch(`${BACKEND_URL}/api/memories/${memoryId}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) throw new Error("Failed to delete memory");
   const data = await res.json();
   return data.success;
 }

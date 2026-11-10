@@ -24,7 +24,7 @@ const materialSymbols = localFont({
 
 export const metadata: Metadata = {
   title: "Ionx",
-  description: "Ionx - Autonomous AI workspace with Groq, Tavily, and Supabase Memory.",
+  description: "Ionx - AI workspace with Groq, Tavily, and Supabase.",
   icons: {
     icon: "/icons/Ionx.png",
   },

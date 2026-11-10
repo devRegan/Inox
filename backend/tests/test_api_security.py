@@ -110,7 +110,6 @@ class LocalApiSecurityTests(unittest.TestCase):
             "id": "pdf-chat",
             "title": "Cars and society",
             "model": "openai/gpt-oss-120b",
-            "system_prompt": "",
         }
         saved_user_message = {
             "id": "user-message",
@@ -145,7 +144,7 @@ class LocalApiSecurityTests(unittest.TestCase):
             patch("main.db.get_messages", new=AsyncMock(return_value=history)),
             patch("main.should_trigger_search", return_value=False),
             patch("main.stream_groq_completion", side_effect=fake_stream),
-            patch("main.auto_extract_and_learn", new=AsyncMock(return_value=None)),
+            patch("main.auto_extract_and_learn", new=AsyncMock(return_value=None)) as learn,
         ):
             response = self.client.post(
                 "/api/chat/stream",
@@ -170,6 +169,7 @@ class LocalApiSecurityTests(unittest.TestCase):
             add_message.await_args_list[1].kwargs["metadata"]["document_pdf"],
             True,
         )
+        learn.assert_not_awaited()
 
     def test_pdf_request_detection_avoids_unrelated_pdf_questions(self):
         self.assertTrue(_is_pdf_generation_request("Make me a PDF about cars"))
@@ -307,15 +307,15 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers.get("access-control-allow-origin"), "http://localhost:3000")
 
-    def test_chat_updates_and_response_preferences_are_validated(self):
+    def test_chat_updates_and_feature_defaults_are_validated(self):
         self.assertNotIn("is_archived", UpdateChatRequest.model_fields)
-        request = ChatStreamRequest(
-            message="Explain this briefly",
-            response_tone="explanatory",
-            response_length="concise",
-        )
-        self.assertEqual(request.response_tone, "explanatory")
-        self.assertEqual(request.response_length, "concise")
+        self.assertNotIn("system_prompt", UpdateChatRequest.model_fields)
+        self.assertNotIn("system_prompt", ChatStreamRequest.model_fields)
+        self.assertNotIn("response_tone", ChatStreamRequest.model_fields)
+        self.assertNotIn("response_length", ChatStreamRequest.model_fields)
+        request = ChatStreamRequest(message="Explain this briefly")
+        self.assertTrue(request.enable_web_search)
+        self.assertTrue(request.enable_memory)
 
     def test_temporary_chat_stream_does_not_persist_messages(self):
         captured_messages = {}
@@ -422,7 +422,6 @@ class LocalApiSecurityTests(unittest.TestCase):
             "id": "test-chat",
             "title": "Image question",
             "model": "openai/gpt-oss-120b",
-            "system_prompt": "",
         }
         saved_user_message = {
             "id": "user-message",

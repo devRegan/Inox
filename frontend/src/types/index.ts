@@ -36,7 +36,6 @@ export interface Chat {
   title: string;
   model: string;
   is_pinned: boolean;
-  system_prompt?: string;
   metadata?: Record<string, string | number | boolean | null>;
   created_at: string;
   updated_at: string;
@@ -48,28 +47,12 @@ export interface ChatDetails {
   has_more: boolean;
 }
 
-export interface Memory {
-  id: string;
-  user_email: string;
-  chat_id?: string;
-  category: "user_fact" | "project_context" | "preference" | "decision" | "technical_knowledge";
-  memory_text: string;
-  importance_weight?: number;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface ModelInfo {
   id: string;
   name: string;
   description: string;
   badge: string;
   speed: string;
-}
-
-export interface ResponsePreferences {
-  tone: "balanced" | "professional" | "casual" | "explanatory";
-  length: "concise" | "balanced" | "detailed";
 }
 
 export interface StreamStatus {

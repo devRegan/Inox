@@ -102,7 +102,6 @@ class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
         chat = await self.db.create_chat()
 
         self.assertFalse(await self.db.delete_chat("missing"))
-        self.assertFalse(await self.db.delete_memory("missing"))
         self.assertTrue(await self.db.delete_chat(chat["id"]))
         self.assertFalse(await self.db.delete_chat(chat["id"]))
 
@@ -169,12 +168,24 @@ class DatabaseServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(requests[1][1][0]["content"], "preserve this")
         self.assertIsNone(requests[2][1][1]["chat_id"])
 
+    async def test_empty_local_tables_are_not_uploaded(self):
+        requests = []
+
+        class FakeSupabaseClient:
+            async def post(self, url, headers, json):
+                requests.append(url)
+                return SimpleNamespace(status_code=201, text="")
+
+        error = await self.db._migrate_local_data(FakeSupabaseClient())
+
+        self.assertIsNone(error)
+        self.assertEqual(requests, [])
+
     async def test_supabase_delete_handles_204_status(self):
         self.db.supabase_ready = True
         fake_response = SimpleNamespace(status_code=204, content=b"", text="")
         with patch("httpx.AsyncClient.delete", new=AsyncMock(return_value=fake_response)):
             self.assertTrue(await self.db.delete_chat("test-chat-id"))
-            self.assertTrue(await self.db.delete_memory("test-memory-id"))
 
     async def test_supabase_get_messages_encodes_before_cursor(self):
         self.db.supabase_ready = True

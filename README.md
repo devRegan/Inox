@@ -30,13 +30,13 @@ The frontend and backend are separate applications. The browser talks to both Su
 
 ### Browser and Next.js frontend
 
-The frontend provides the chat workspace, sign-in screen, chat history, settings, and message rendering. It sends requests to the backend and displays streamed assistant responses, citations, images, and document actions.
+The frontend provides the chat workspace, sign-in screen, chat history, settings, and message rendering. It sends requests to the backend and displays streamed assistant responses, citations, and document actions. Web Search and Memory are controlled in Settings and are on by default; file upload is shown as a coming-soon placeholder.
 
 The browser uses Supabase's **publishable key** to sign users in. Once signed in, it includes the Supabase access token with backend requests. The frontend also obtains an app session token from the backend's `/api/session` endpoint; the backend requires both tokens for protected API requests.
 
 ### FastAPI backend
 
-The backend is the trusted application layer. It validates Supabase access tokens, identifies the signed-in user, and scopes chat, message, memory, and search operations to that user's email. It coordinates model requests and optional web searches, streams chat responses to the frontend, and turns document text into a PDF.
+The backend is the trusted application layer. It validates Supabase access tokens, identifies the signed-in user, and scopes chat, message, cross-chat context, and search operations to that user's email. It coordinates model requests and enabled web searches, streams chat responses to the frontend, and turns document text into a PDF.
 
 The backend uses a Supabase **secret/service-role key** for server-side database operations. This key bypasses Supabase Row Level Security and must never be exposed to the browser.
 
@@ -45,7 +45,7 @@ The backend uses a Supabase **secret/service-role key** for server-side database
 Supabase provides three related capabilities:
 
 - **Authentication:** email/password accounts and signed-in sessions.
-- **PostgreSQL:** profiles, chats, messages, and learned memories.
+- **PostgreSQL:** profiles, chats, messages, and learned context used when Memory is enabled.
 - **Storage:** profile photos in the `profile-photos` bucket.
 
 The schema, indexes, database functions, triggers, and access policies used by Ionx are defined in [`Supabase.sql`](./Supabase.sql). Row Level Security and the backend's verified-user checks help keep user data separated.
@@ -56,13 +56,11 @@ If Supabase's required tables or credentials are unavailable, the backend can us
 
 ### Groq
 
-Groq hosts the language and vision models used to generate assistant responses. The backend sends the prompt, selected model, relevant conversation history, and any enabled context to Groq. Chat tokens are streamed back through the backend to the browser.
-
-For supported image attachments, the backend sends the image to the vision-capable model for analysis. The image itself is not saved with the chat; the conversation can retain the user's prompt and the attachment name.
+Groq hosts the language and vision models used to generate assistant responses. The backend sends the prompt, selected model, relevant conversation history, and any enabled context to Groq. Each model has its own response guidance: 120B is tuned for complex reasoning, 27B for practical coding and technical tasks, and 20B for quick lightweight requests. Chat tokens are streamed back through the backend to the browser.
 
 ### Tavily
 
-Tavily provides live web results when the user turns on Web Search. The backend sends the user's query and passes the returned information to the model; citations are also shown in the UI. Search is not an independent database and does not store Ionx chat history.
+Tavily provides live web results when Web Search is enabled in Settings (on by default). The backend sends the user's query and passes the returned information to the model; citations are also shown in the UI. Search is not an independent database and does not store Ionx chat history.
 
 ### PDF generation
 
@@ -73,9 +71,9 @@ To create a PDF, ask for one in the chat and specify a topic or scope (for examp
 1. The user signs in through Supabase Auth. Supabase returns an access token that the frontend keeps in the browser's auth session.
 2. The frontend requests a backend session token, then sends both tokens with protected API calls.
 3. FastAPI checks the backend session token and verifies the Supabase access token with Supabase Auth. The verified identity determines which account's data is accessible.
-4. The backend loads recent chat history and, when enabled, retrieves relevant saved memories and past-chat excerpts. If Web Search is enabled, it requests results from Tavily.
+4. The backend loads recent chat history and, when Memory is enabled, retrieves relevant saved context and past-chat excerpts. If Web Search is enabled, it requests results from Tavily. Both options start enabled and can be turned off in Settings.
 5. FastAPI assembles the instructions and context, then streams the request to Groq. The backend forwards response tokens to the browser using Server-Sent Events (SSE).
-6. For a saved chat, the user message and final assistant response are persisted through the backend. Learned facts may be extracted in a background task and added to that user's memories.
+6. For a saved chat, the user message and final assistant response are persisted through the backend. When Memory is enabled, relevant facts may be extracted in the background for future chats.
 7. The frontend renders the response and any citations or actions. For a PDF response, the user can request a formatted PDF download.
 
 Temporary chats are held in frontend state until the user chooses to save them. They are not written to the chat database as the conversation happens.

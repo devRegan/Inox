@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Download } from "lucide-react";
 import LocalIcon from "@/components/LocalIcon";
 import { downloadDocumentPdf } from "@/lib/api";
-import { Message, ModelInfo, ResponsePreferences, SourceCitation, StreamStatus } from "@/types";
+import { Message, ModelInfo, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
 
 interface ChatAreaProps {
@@ -14,8 +14,6 @@ interface ChatAreaProps {
   currentChatTitle: string;
   profileDisplayName: string;
   profileAvatarDataUrl: string;
-  chatSystemPrompt: string;
-  onSaveChatSystemPrompt: (prompt: string) => Promise<void>;
   isSidebarOpen: boolean;
   onToggleDesktopSidebar: () => void;
   messages: Message[];
@@ -25,14 +23,9 @@ interface ChatAreaProps {
   models: ModelInfo[];
   selectedModel: string;
   onSelectModel: (modelId: string) => void;
-  webSearchEnabled: boolean;
-  memoryEnabled: boolean;
-  onToggleWebSearch: () => void;
-  onToggleMemory: () => void;
   onSendMessage: (
     text: string,
     retryMessageId?: string,
-    responsePreferences?: ResponsePreferences,
     imageAttachment?: { dataUrl: string; name: string }
   ) => void;
   onNewChat: () => void;
@@ -47,27 +40,6 @@ interface ChatAreaProps {
   currentStreamSources: SourceCitation[];
   onStopStreaming: () => void;
 }
-
-interface PromptTemplate {
-  name: string;
-  prompt: string;
-  custom?: boolean;
-}
-
-const PROMPT_TEMPLATES: PromptTemplate[] = [
-  {
-    name: "Explain a concept",
-    prompt: "Explain this concept clearly, using a simple example:",
-  },
-  {
-    name: "Review code",
-    prompt: "Review the following code for bugs, edge cases, and improvements:",
-  },
-  {
-    name: "Summarize",
-    prompt: "Summarize the following into the key takeaways:",
-  },
-];
 
 const getModelDisplayName = (model: ModelInfo) => {
   const parameter = model.id.match(/(\d+b)$/i)?.[1];
@@ -85,14 +57,11 @@ interface ChatMessageItemProps {
   downloadingPdfMessageId: string | null;
   pdfDownloadError: { messageId: string; message: string } | null;
   isStreaming: boolean;
-  tone: ResponsePreferences["tone"];
-  responseLength: ResponsePreferences["length"];
   onCopy: (msgId: string, content: string) => void;
   onEditDraft: (content: string) => void;
   onSendMessage: (
     text: string,
     retryMessageId?: string,
-    responsePreferences?: ResponsePreferences,
     imageAttachment?: { dataUrl: string; name: string }
   ) => void;
   onDownloadPdf: (msg: Message) => void;
@@ -109,8 +78,6 @@ const ChatMessageItem = memo(function ChatMessageItem({
   downloadingPdfMessageId,
   pdfDownloadError,
   isStreaming,
-  tone,
-  responseLength,
   onCopy,
   onEditDraft,
   onSendMessage,
@@ -318,10 +285,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
             disabled={isStreaming}
             onClick={() => {
               if (previousMessage?.role === "user") {
-                onSendMessage(previousMessage.content, msg.id, {
-                  tone,
-                  length: responseLength,
-                });
+                onSendMessage(previousMessage.content, msg.id);
               }
             }}
             className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
@@ -341,9 +305,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
               disabled={isStreaming}
               onClick={() =>
                 onSendMessage(
-                  "Continue your previous response from where it stopped. Avoid repeating content already given.",
-                  undefined,
-                  { tone, length: responseLength }
+                  "Continue your previous response from where it stopped. Avoid repeating content already given."
                 )
               }
               className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
@@ -358,9 +320,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
                 disabled={isStreaming}
                 onClick={() =>
                   onSendMessage(
-                    "Summarize the conversation so far with the main decisions, facts, and next steps.",
-                    undefined,
-                    { tone: "balanced", length: "concise" }
+                    "Summarize the conversation so far with the main decisions, facts, and next steps."
                   )
                 }
                 className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
@@ -407,8 +367,6 @@ export default function ChatArea({
   currentChatTitle,
   profileDisplayName,
   profileAvatarDataUrl,
-  chatSystemPrompt,
-  onSaveChatSystemPrompt,
   isSidebarOpen,
   onToggleDesktopSidebar,
   messages,
@@ -418,10 +376,6 @@ export default function ChatArea({
   models,
   selectedModel,
   onSelectModel,
-  webSearchEnabled,
-  memoryEnabled,
-  onToggleWebSearch,
-  onToggleMemory,
   onSendMessage,
   onNewChat,
   isTemporaryChat,
@@ -436,20 +390,8 @@ export default function ChatArea({
   onStopStreaming,
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState("");
-  const [imageAttachment, setImageAttachment] = useState<{ dataUrl: string; name: string } | null>(null);
-  const [imageError, setImageError] = useState<string | null>(null);
-  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [fileUploadMenuOpen, setFileUploadMenuOpen] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
-  const [tone, setTone] = useState<ResponsePreferences["tone"]>("balanced");
-  const [responseLength, setResponseLength] =
-    useState<ResponsePreferences["length"]>("balanced");
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [promptTemplates, setPromptTemplates] = useState(PROMPT_TEMPLATES);
-  const [newTemplateName, setNewTemplateName] = useState("");
-  const [templateError, setTemplateError] = useState<string | null>(null);
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
-  const [savingInstructions, setSavingInstructions] = useState(false);
-  const [instructionSaveError, setInstructionSaveError] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [downloadingPdfMessageId, setDownloadingPdfMessageId] = useState<string | null>(null);
   const [pdfDownloadError, setPdfDownloadError] = useState<{
@@ -459,45 +401,7 @@ export default function ChatArea({
   const conversationRiverRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const instructionsRef = useRef<HTMLTextAreaElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const promptTemplatesStorageKey = `ionx-prompt-templates:${accountId}`;
   const chatDraftsStorageKey = `ionx-chat-drafts:${accountId}`;
-
-  useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(() => {
-      try {
-        const stored = JSON.parse(
-          localStorage.getItem(promptTemplatesStorageKey) || "[]"
-        ) as unknown;
-        if (
-          active &&
-          Array.isArray(stored) &&
-          stored.every(
-            (item): item is PromptTemplate =>
-              typeof item === "object" &&
-              item !== null &&
-              "name" in item &&
-              typeof item.name === "string" &&
-              "prompt" in item &&
-              typeof item.prompt === "string"
-          )
-        ) {
-          setPromptTemplates([
-            ...PROMPT_TEMPLATES,
-            ...stored.filter((item) => item.custom),
-          ]);
-        }
-      } catch (error) {
-        console.warn("Could not load saved prompt templates:", error);
-      }
-    }, 0);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [promptTemplatesStorageKey]);
 
   const draftSaveTimeoutRef = useRef<number | null>(null);
 
@@ -539,35 +443,6 @@ export default function ChatArea({
       }
     };
   }, []);
-
-  const handleImageSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const supportedTypes = ["image/jpeg", "image/png", "image/webp"];
-    if (!supportedTypes.includes(file.type)) {
-      setImageError("Choose a PNG, JPEG, or WebP image.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setImageError("Images must be 5 MB or smaller.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        setImageError("Could not read the selected image.");
-        return;
-      }
-      setImageAttachment({ dataUrl: reader.result, name: file.name });
-      setImageError(null);
-    };
-    reader.onerror = () => {
-      console.error("Could not read image attachment:", reader.error);
-      setImageError("Could not read the selected image.");
-    };
-    reader.readAsDataURL(file);
-  };
 
   useEffect(() => {
     let active = true;
@@ -646,22 +521,15 @@ export default function ChatArea({
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if ((!inputText.trim() && !imageAttachment) || isStreaming) return;
+    if (!inputText.trim() || isStreaming) return;
     shouldAutoScrollRef.current = true;
-    onSendMessage(
-      inputText.trim() || "Please analyze this image.",
-      undefined,
-      { tone, length: responseLength },
-      imageAttachment || undefined
-    );
+    onSendMessage(inputText.trim());
     if (draftSaveTimeoutRef.current !== null) {
       window.clearTimeout(draftSaveTimeoutRef.current);
       draftSaveTimeoutRef.current = null;
     }
     persistDraft("", currentChatId);
     setInputText("");
-    setImageAttachment(null);
-    setImageError(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -679,21 +547,6 @@ export default function ChatArea({
     setCopiedMsgId(msgId);
     setTimeout(() => setCopiedMsgId(null), 2000);
   }, []);
-
-  const handleSaveInstructions = async () => {
-    if (!instructionsRef.current) return;
-    setSavingInstructions(true);
-    setInstructionSaveError(null);
-    try {
-      await onSaveChatSystemPrompt(instructionsRef.current.value);
-      setInstructionsOpen(false);
-    } catch (error) {
-      console.error("Could not save chat instructions:", error);
-      setInstructionSaveError("Could not save instructions. Please try again.");
-    } finally {
-      setSavingInstructions(false);
-    }
-  };
 
   const handleDownloadPdf = useCallback(
     async (message: Message) => {
@@ -718,37 +571,6 @@ export default function ChatArea({
     },
     [downloadingPdfMessageId]
   );
-
-  const handleSavePromptTemplate = () => {
-    const name = newTemplateName.trim();
-    const prompt = inputText.trim();
-    if (!name || !prompt) return;
-    const template: PromptTemplate = { name, prompt, custom: true };
-    const updated = [...promptTemplates.filter((item) => item.custom), template];
-    try {
-      localStorage.setItem(promptTemplatesStorageKey, JSON.stringify(updated));
-      setPromptTemplates([...PROMPT_TEMPLATES, ...updated]);
-      setNewTemplateName("");
-      setTemplateError(null);
-    } catch (error) {
-      console.error("Could not save prompt template:", error);
-      setTemplateError("Could not save this prompt on your device.");
-    }
-  };
-
-  const handleDeletePromptTemplate = (name: string) => {
-    const updated = promptTemplates.filter(
-      (item) => item.custom && item.name !== name
-    );
-    try {
-      localStorage.setItem(promptTemplatesStorageKey, JSON.stringify(updated));
-      setPromptTemplates([...PROMPT_TEMPLATES, ...updated]);
-      setTemplateError(null);
-    } catch (error) {
-      console.error("Could not remove prompt template:", error);
-      setTemplateError("Could not remove this prompt from your device.");
-    }
-  };
 
   const activeModelObj = models.find((m) => m.id === selectedModel) || {
     id: selectedModel,
@@ -873,8 +695,6 @@ export default function ChatArea({
                 downloadingPdfMessageId={downloadingPdfMessageId}
                 pdfDownloadError={pdfDownloadError}
                 isStreaming={isStreaming}
-                tone={tone}
-                responseLength={responseLength}
                 onCopy={handleCopy}
                 onEditDraft={setDraftText}
                 onSendMessage={onSendMessage}
@@ -961,250 +781,21 @@ export default function ChatArea({
               className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-white/30 focus-within:ring-1 focus-within:ring-white/10"
               style={{ borderRadius: "8px" }}
             >
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="hidden"
-                aria-label="Choose image to analyze"
-                onChange={handleImageSelection}
-              />
-              {imageAttachment && (
-                <div className="absolute bottom-full left-0 mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-surface-container-high p-2 shadow-xl">
-                  <Image
-                    src={imageAttachment.dataUrl}
-                    alt={`Preview of ${imageAttachment.name}`}
-                    width={48}
-                    height={48}
-                    unoptimized
-                    className="h-12 w-12 rounded-md object-cover"
-                  />
-                  <div className="max-w-44">
-                    <span className="block truncate text-xs text-on-surface">
-                      {imageAttachment.name}
-                    </span>
-                    <span className="block text-[10px] text-on-surface-variant">
-                      Analyzed with Groq vision; image is not stored.
-                    </span>
-                  </div>
+              {fileUploadMenuOpen && (
+                <div className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-lg border border-white/10 bg-surface-container-high p-3 shadow-2xl">
                   <button
                     type="button"
-                    aria-label="Remove image"
-                    onClick={() => setImageAttachment(null)}
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
+                    disabled
+                    className="flex w-full cursor-not-allowed items-center gap-3 rounded-md px-2 py-2 text-left opacity-60"
+                    title="File uploads are not available yet."
                   >
-                    <span className="material-symbols-outlined text-[16px]">close</span>
+                    <span className="material-symbols-outlined text-[18px]">attach_file</span>
+                    <span>
+                      <span className="block text-xs font-medium">File upload</span>
+                      <span className="block text-[10px] text-outline">Coming soon</span>
+                    </span>
                   </button>
                 </div>
-              )}
-              {toolsMenuOpen && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Close composer tools"
-                    className="fixed inset-0 z-40 cursor-default"
-                    onClick={() => {
-                      setToolsMenuOpen(false);
-                    }}
-                  />
-                  <div className="absolute bottom-full left-0 z-50 mb-2 max-h-[75vh] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-white/10 bg-surface-container-high/95 shadow-2xl backdrop-blur-xl">
-                    <div className="border-b border-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-outline">
-                      Tools
-                    </div>
-                    <div className="p-1">
-                      <button
-                        type="button"
-                        aria-pressed={webSearchEnabled}
-                        onClick={onToggleWebSearch}
-                        className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
-                          webSearchEnabled
-                            ? "bg-white/10 text-on-surface"
-                            : "text-on-surface hover:bg-surface-bright"
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium">Web search</span>
-                          <span className="block text-[10px] text-outline">Find real-time information</span>
-                        </span>
-                        {webSearchEnabled && (
-                          <span className="material-symbols-outlined shrink-0 text-[15px] text-on-surface">
-                            check
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={memoryEnabled}
-                        onClick={onToggleMemory}
-                        className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors ${
-                          memoryEnabled
-                            ? "bg-white/10 text-on-surface"
-                            : "text-on-surface hover:bg-surface-bright"
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-xs font-medium">Memory</span>
-                          <span className="block text-[10px] text-outline">Use saved context across chats</span>
-                        </span>
-                        {memoryEnabled && (
-                          <span className="material-symbols-outlined shrink-0 text-[15px] text-on-surface">
-                            check
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                    <div className="border-t border-white/5 p-2">
-                      <button
-                        type="button"
-                        aria-expanded={templatesOpen}
-                        onClick={() => setTemplatesOpen((open) => !open)}
-                        className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright"
-                      >
-                        <span className="text-xs font-medium">Prompt starters</span>
-                        <span className="text-[10px] text-on-surface-variant">
-                          {templatesOpen ? "Hide" : "Choose"}
-                        </span>
-                      </button>
-                      {templatesOpen && (
-                        <div className="mt-1 space-y-0.5">
-                          {promptTemplates.map((template) => (
-                            <div key={template.name} className="flex items-center">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDraftText(template.prompt);
-                                  textareaRef.current?.focus();
-                                  setToolsMenuOpen(false);
-                                }}
-                                className="min-w-0 flex-1 truncate rounded-md px-3 py-2 text-left text-xs text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
-                              >
-                                {template.name}
-                              </button>
-                              {template.custom && (
-                                <button
-                                  type="button"
-                                  aria-label={`Delete ${template.name} prompt`}
-                                  onClick={() => handleDeletePromptTemplate(template.name)}
-                                  className="rounded px-2 py-1 text-[10px] text-on-surface-variant hover:bg-surface-bright hover:text-on-surface"
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                          <div className="mt-2 space-y-1.5 border-t border-white/5 px-2 pt-2">
-                            <label className="block text-[10px] text-outline" htmlFor="prompt-template-name">
-                              Save current draft as a prompt
-                            </label>
-                            <div className="flex gap-1.5">
-                              <input
-                                id="prompt-template-name"
-                                value={newTemplateName}
-                                onChange={(event) => setNewTemplateName(event.target.value)}
-                                maxLength={60}
-                                placeholder="Prompt name"
-                                className="min-w-0 flex-1 rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface"
-                              />
-                              <button
-                                type="button"
-                                onClick={handleSavePromptTemplate}
-                                disabled={!newTemplateName.trim() || !inputText.trim()}
-                                className="rounded-md border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-white/15 disabled:opacity-40"
-                              >
-                                Save
-                              </button>
-                            </div>
-                            {templateError && (
-                              <p role="alert" className="text-[10px] text-error">
-                                {templateError}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 border-t border-white/5 px-3 py-2.5">
-                      <label className="space-y-1 text-[10px] text-outline">
-                        Tone
-                        <select
-                          value={tone}
-                          onChange={(event) =>
-                            setTone(event.target.value as ResponsePreferences["tone"])
-                          }
-                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface focus:border-white/40 focus:outline-none"
-                        >
-                          <option value="balanced">Balanced</option>
-                          <option value="professional">Professional</option>
-                          <option value="casual">Casual</option>
-                          <option value="explanatory">Explanatory</option>
-                        </select>
-                      </label>
-                      <label className="space-y-1 text-[10px] text-outline">
-                        Answer length
-                        <select
-                          value={responseLength}
-                          onChange={(event) =>
-                            setResponseLength(event.target.value as ResponsePreferences["length"])
-                          }
-                          className="w-full rounded-md border border-white/10 bg-surface-container px-2 py-1.5 text-xs text-on-surface focus:border-white/40 focus:outline-none"
-                        >
-                          <option value="concise">Concise</option>
-                          <option value="balanced">Balanced</option>
-                          <option value="detailed">Detailed</option>
-                        </select>
-                      </label>
-                    </div>
-                    <div className="border-t border-white/5 p-2">
-                      <button
-                        type="button"
-                        disabled={!currentChatId}
-                        aria-expanded={instructionsOpen}
-                        onClick={() => {
-                          setInstructionsOpen((open) => !open);
-                          setInstructionSaveError(null);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-on-surface hover:bg-surface-bright disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <span className="flex-1 text-xs font-medium">Chat instructions</span>
-                        <span className="text-[10px] text-on-surface-variant">
-                          {instructionsOpen ? "Hide" : "Edit"}
-                        </span>
-                      </button>
-                      {!currentChatId && (
-                        <p className="px-2 text-[10px] text-outline">
-                          Start a conversation to add chat-specific instructions.
-                        </p>
-                      )}
-                      {instructionsOpen && currentChatId && (
-                        <div className="space-y-2 px-2 pb-2">
-                          <textarea
-                            key={currentChatId}
-                            ref={instructionsRef}
-                            defaultValue={chatSystemPrompt}
-                            maxLength={12000}
-                            rows={4}
-                            aria-label="Custom instructions for this chat"
-                            placeholder="Tell Ionx how to respond in this conversation..."
-                            className="w-full resize-y rounded-md border border-white/10 bg-surface-container px-2.5 py-2 text-xs text-on-surface placeholder:text-outline focus:border-white/40 focus:outline-none"
-                          />
-                          {instructionSaveError && (
-                            <p role="alert" className="text-[11px] text-error">
-                              {instructionSaveError}
-                            </p>
-                          )}
-                          <button
-                            type="button"
-                            onClick={handleSaveInstructions}
-                            disabled={savingInstructions}
-                            className="rounded-md border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-on-surface hover:bg-white/15 disabled:cursor-wait disabled:opacity-50"
-                          >
-                            {savingInstructions ? "Saving..." : "Save instructions"}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </>
               )}
 
               {modelDropdownOpen && (
@@ -1253,31 +844,21 @@ export default function ChatArea({
 
               <button
                 type="button"
-                aria-label="Attach image for analysis"
-                onClick={() => imageInputRef.current?.click()}
-                disabled={Boolean(imageAttachment) || isStreaming}
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
-                title="Attach an image (PNG, JPEG, WebP; up to 5 MB)"
-              >
-                <span className="material-symbols-outlined text-[17px]">image</span>
-              </button>
-              <button
-                type="button"
-                aria-label={toolsMenuOpen ? "Close composer tools" : "Open composer tools"}
-                aria-expanded={toolsMenuOpen}
+                aria-label={fileUploadMenuOpen ? "Close file upload menu" : "Open file upload menu"}
+                aria-expanded={fileUploadMenuOpen}
                 onClick={() => {
-                  setToolsMenuOpen((open) => !open);
+                  setFileUploadMenuOpen((open) => !open);
                   setModelDropdownOpen(false);
                 }}
                 className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md transition-colors ${
-                  toolsMenuOpen
+                  fileUploadMenuOpen
                     ? "bg-white/10 text-on-surface"
                     : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                 }`}
-                title="Tools, prompt starters, response style, and chat instructions"
+                title="File upload (coming soon)"
               >
                 <LocalIcon
-                  icon={toolsMenuOpen ? "x" : "plus"}
+                  icon={fileUploadMenuOpen ? "x" : "plus"}
                   className="h-4 w-4"
                 />
               </button>
@@ -1300,7 +881,7 @@ export default function ChatArea({
                 aria-expanded={modelDropdownOpen}
                 onClick={() => {
                   setModelDropdownOpen((open) => !open);
-                  setToolsMenuOpen(false);
+                  setFileUploadMenuOpen(false);
                 }}
                 className="flex h-[30px] max-w-[8rem] shrink-0 items-center gap-1.5 rounded-md bg-surface-container-high px-2 text-on-surface-variant hover:bg-surface-bright hover:text-on-surface sm:max-w-[10rem]"
                 title={`Model: ${getModelDisplayName(activeModelObj)}`}
@@ -1327,7 +908,7 @@ export default function ChatArea({
               ) : (
                 <button
                   type="submit"
-                  disabled={!inputText.trim() && !imageAttachment}
+                  disabled={!inputText.trim()}
                   className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
                   title="Send message"
                 >
@@ -1337,12 +918,6 @@ export default function ChatArea({
                 </button>
               )}
             </form>
-            {imageError && (
-              <p role="alert" className="px-2 pt-1 text-xs text-error">
-                {imageError}
-              </p>
-            )}
-
           </div>
         </div>
       </main>

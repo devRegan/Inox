@@ -2,22 +2,19 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { AccountProfile, AppTheme, Memory } from "@/types";
-import {
-  addMemory,
-  deleteMemory,
-  fetchSupabaseStatus,
-} from "@/lib/api";
+import { AccountProfile, AppTheme } from "@/types";
+import { fetchSupabaseStatus } from "@/lib/api";
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => Promise<void>;
-  memories: Memory[];
-  onRefreshMemories: () => void;
   supabaseReady: boolean;
-  onRefreshSupabaseStatus: () => void;
+  onRefreshSupabaseStatus: (ready: boolean) => void;
+  webSearchEnabled: boolean;
+  memoryEnabled: boolean;
+  onFeatureToggle: (feature: "web-search" | "memory", enabled: boolean) => boolean;
   selectedModel: string;
   profile: AccountProfile;
   accountEmail: string;
@@ -33,10 +30,11 @@ export default function SettingsModal({
   onClose,
   onSignOut,
   onDeleteAccount,
-  memories,
-  onRefreshMemories,
   supabaseReady,
   onRefreshSupabaseStatus,
+  webSearchEnabled,
+  memoryEnabled,
+  onFeatureToggle,
   selectedModel,
   profile,
   accountEmail,
@@ -47,11 +45,8 @@ export default function SettingsModal({
   onThemeChange,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<
-    "overview" | "profile" | "account" | "appearance" | "memory" | "supabase"
+    "overview" | "profile" | "account" | "appearance" | "supabase"
   >("overview");
-  const [newFactText, setNewFactText] = useState("");
-  const [factCategory, setFactCategory] = useState<string>("user_fact");
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [checkingSupabase, setCheckingSupabase] = useState(false);
   const [supabaseMsg, setSupabaseMsg] = useState<string | null>(null);
   const [copiedSchema, setCopiedSchema] = useState(false);
@@ -63,31 +58,16 @@ export default function SettingsModal({
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [accountDeleteError, setAccountDeleteError] = useState<string | null>(null);
+  const [featureSaveError, setFeatureSaveError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleAddFact = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newFactText.trim()) return;
-    setIsSubmitting(true);
-    try {
-      await addMemory(newFactText.trim(), factCategory);
-      setNewFactText("");
-      onRefreshMemories();
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsSubmitting(false);
+  const handleFeatureToggle = (feature: "web-search" | "memory", enabled: boolean) => {
+    if (!onFeatureToggle(feature, enabled)) {
+      setFeatureSaveError("Could not save this preference in your browser.");
+      return;
     }
-  };
-
-  const handleDeleteFact = async (id: string) => {
-    try {
-      await deleteMemory(id);
-      onRefreshMemories();
-    } catch (err) {
-      console.error(err);
-    }
+    setFeatureSaveError(null);
   };
 
   const handleCheckSupabase = async () => {
@@ -100,7 +80,7 @@ export default function SettingsModal({
             ? "All tables verified in Supabase PostgreSQL!"
             : "Tables not detected yet in cloud database.")
       );
-      onRefreshSupabaseStatus();
+      onRefreshSupabaseStatus(Boolean(res.ready));
     } catch (err: unknown) {
       setSupabaseMsg(
         "Error connecting: " + (err instanceof Error ? err.message : "Unknown error")
@@ -314,27 +294,6 @@ export default function SettingsModal({
               </button>
             </div>
             <div className="min-w-max sm:min-w-0">
-              <p className="mb-1.5 hidden px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-outline sm:block">
-                Data &amp; memory
-              </p>
-              <button
-                type="button"
-                aria-current={activeTab === "memory" ? "page" : undefined}
-                onClick={() => setActiveTab("memory")}
-                className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm ${
-                  activeTab === "memory"
-                    ? "bg-surface-container-high text-on-surface"
-                    : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
-                }`}
-              >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                  psychology
-                </span>
-                <span className="flex-1">Memory</span>
-                <span className="rounded-full bg-surface-container px-2 py-0.5 text-[10px] text-on-surface-variant">
-                  {memories.length}
-                </span>
-              </button>
               <button
                 type="button"
                 aria-current={activeTab === "supabase" ? "page" : undefined}
@@ -406,29 +365,52 @@ export default function SettingsModal({
                       <div>
                         <p className="text-sm text-on-surface">Web search</p>
                         <p className="mt-0.5 text-xs text-on-surface-variant">
-                          Live web results are available from the chat workspace.
+                          Let Ionx use live web results when answering.
                         </p>
                       </div>
-                      <span className="shrink-0 text-xs text-secondary">Available</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={webSearchEnabled}
+                        aria-label="Enable web search"
+                        onClick={() => handleFeatureToggle("web-search", !webSearchEnabled)}
+                        className={`relative h-6 w-11 rounded-full transition-colors ${
+                          webSearchEnabled ? "bg-primary" : "bg-surface-container-highest"
+                        }`}
+                      >
+                        <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                          webSearchEnabled ? "translate-x-6" : "translate-x-1"
+                        }`} />
+                      </button>
                     </div>
                     <div className="flex items-center justify-between gap-4 px-4 py-3.5">
                       <div>
-                        <p className="text-sm text-on-surface">Memory storage</p>
+                        <p className="text-sm text-on-surface">Memory</p>
                         <p className="mt-0.5 text-xs text-on-surface-variant">
-                          {supabaseReady
-                            ? "Your memory is connected to Supabase."
-                            : "Your workspace is using local storage."}
+                          Use relevant saved context across conversations.
                         </p>
                       </div>
-                      <span
-                        className={`shrink-0 text-xs ${
-                          supabaseReady ? "text-secondary" : "text-on-surface-variant"
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={memoryEnabled}
+                        aria-label="Enable memory"
+                        onClick={() => handleFeatureToggle("memory", !memoryEnabled)}
+                        className={`relative h-6 w-11 rounded-full transition-colors ${
+                          memoryEnabled ? "bg-primary" : "bg-surface-container-highest"
                         }`}
                       >
-                        {supabaseReady ? "Cloud connected" : "Local"}
-                      </span>
+                        <span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
+                          memoryEnabled ? "translate-x-6" : "translate-x-1"
+                        }`} />
+                      </button>
                     </div>
                   </div>
+                  {featureSaveError && (
+                    <p role="alert" className="mt-2 text-sm text-error">
+                      {featureSaveError}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -727,110 +709,6 @@ export default function SettingsModal({
               </div>
             )}
 
-          {activeTab === "memory" && (
-            <div className="mx-auto max-w-3xl space-y-5">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h3 className="text-lg font-semibold text-on-surface">Memory</h3>
-                  <p className="mt-1 text-sm text-on-surface-variant">
-                    Facts and preferences retained across conversations.
-                  </p>
-                </div>
-                <span className="text-xs text-on-surface-variant">
-                  {memories.length} {memories.length === 1 ? "memory" : "memories"}
-                </span>
-              </div>
-
-              <form
-                onSubmit={handleAddFact}
-                className="space-y-3 rounded-xl border border-white/10 bg-surface-container p-4"
-              >
-                <label htmlFor="new-memory" className="block text-sm font-medium text-on-surface">
-                  Add a memory
-                </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    id="new-memory"
-                    type="text"
-                    value={newFactText}
-                    onChange={(e) => setNewFactText(e.target.value)}
-                    placeholder="Add a fact, preference, or project detail..."
-                    className="min-w-0 flex-1 rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
-                  />
-                  <select
-                    aria-label="Memory category"
-                    value={factCategory}
-                    onChange={(e) => setFactCategory(e.target.value)}
-                    className="rounded-lg border border-white/10 bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus:border-primary focus:outline-none"
-                  >
-                    <option value="user_fact">User Fact</option>
-                    <option value="preference">Preference</option>
-                    <option value="project_context">Project Context</option>
-                    <option value="technical_knowledge">Technical Knowledge</option>
-                  </select>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting || !newFactText.trim()}
-                    className="flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-on-primary hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                      add
-                    </span>
-                    Save
-                  </button>
-                </div>
-              </form>
-
-              <div className="space-y-2">
-                {memories.map((mem) => (
-                  <div
-                    key={mem.id}
-                    className="group flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-surface-container p-4 hover:border-white/20"
-                  >
-                    <div className="min-w-0 space-y-2">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                          {mem.category}
-                        </span>
-                        <span className="text-[11px] text-outline">
-                          {new Date(mem.created_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <p className="break-words text-sm leading-6 text-on-surface">
-                        {mem.memory_text}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFact(mem.id)}
-                      aria-label="Delete memory"
-                      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-on-surface-variant opacity-100 hover:bg-surface-container-high hover:text-error sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
-                      title="Delete memory"
-                    >
-                      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                        delete
-                      </span>
-                    </button>
-                  </div>
-                ))}
-
-                {memories.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-white/10 px-5 py-12 text-center">
-                    <span aria-hidden="true" className="material-symbols-outlined text-3xl text-outline">
-                      psychology
-                    </span>
-                    <p className="mt-2 text-sm text-on-surface-variant">
-                      No memories recorded yet.
-                    </p>
-                    <p className="mt-1 text-xs text-outline">
-                      Ionx can build memories as you chat, or you can add one above.
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
           {activeTab === "supabase" && (
             <div className="mx-auto max-w-3xl space-y-6">
               <div>
@@ -863,7 +741,7 @@ export default function SettingsModal({
                     </h4>
                     <p className="mt-1 text-xs leading-5 text-on-surface-variant">
                       {supabaseReady
-                        ? "Chats, messages, and continuous memory synchronize to cloud PostgreSQL."
+                        ? "                        Chats, messages, and enabled cross-chat context synchronize to cloud PostgreSQL."
                         : "App is currently utilizing local storage fallback. Execute Supabase.sql to activate cloud persistence."}
                     </p>
                   </div>

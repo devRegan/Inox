@@ -292,7 +292,6 @@ async def require_local_session(request: Request, call_next):
 class CreateChatRequest(BaseModel):
     title: Optional[str] = Field("New Conversation", max_length=200)
     model: Optional[str] = DEFAULT_MODEL
-    system_prompt: Optional[str] = Field("", max_length=12000)
 
     @field_validator("model")
     @classmethod
@@ -306,7 +305,6 @@ class UpdateChatRequest(BaseModel):
     title: Optional[str] = Field(None, max_length=200)
     is_pinned: Optional[bool] = None
     model: Optional[str] = None
-    system_prompt: Optional[str] = Field(None, max_length=12000)
 
     @field_validator("model")
     @classmethod
@@ -339,9 +337,6 @@ class ChatStreamRequest(BaseModel):
     enable_memory: Optional[bool] = True
     image_data: Optional[str] = Field(None, max_length=7_000_000)
     image_name: Optional[str] = Field(None, max_length=255)
-    response_tone: Literal["balanced", "professional", "casual", "explanatory"] = "balanced"
-    response_length: Literal["concise", "balanced", "detailed"] = "balanced"
-    system_prompt: Optional[str] = Field(None, max_length=12000)
     retry_message_id: Optional[str] = None
 
     @field_validator("model")
@@ -380,13 +375,6 @@ class ChatStreamRequest(BaseModel):
         if not signatures[prefix]():
             raise ValueError("Image content does not match its declared format")
         return image_data
-
-
-class CreateMemoryRequest(BaseModel):
-    memory_text: str = Field(..., min_length=1, max_length=1000)
-    category: Optional[
-        Literal["user_fact", "project_context", "preference", "decision", "technical_knowledge"]
-    ] = "user_fact"
 
 
 class DeleteAccountRequest(BaseModel):
@@ -463,7 +451,7 @@ async def health_check(request: Request):
 
 @app.get("/api/supabase/status")
 async def get_supabase_status():
-    return await db.verify_supabase_tables()
+    return await db.verify_supabase_tables(force=True)
 
 
 @app.get("/api/models")
@@ -558,7 +546,6 @@ async def create_new_chat(payload: CreateChatRequest, request: Request):
         title=payload.title or "New Conversation",
         model=payload.model or DEFAULT_MODEL,
         user_email=request.state.user_email,
-        system_prompt=payload.system_prompt or "",
     )
     return chat
 
@@ -634,16 +621,19 @@ async def generate_document(payload: GenerateDocumentRequest):
     messages = [
         {
             "role": "system",
-            "content": (
-                "You are Ionx, a professional document writer. Create the complete "
-                "document requested by the user. Return only the finished document "
-                "in polished, well-structured Markdown, beginning with a clear title "
-                "heading. For essays, use a clear thesis, an introduction, logically "
-                "titled body sections, and a conclusion. Keep paragraphs readable, "
-                "use lists only when they improve clarity, and use bold emphasis "
-                "selectively for key terms or takeaways. "
-                "Do not include conversational preambles or claim unsupported facts. "
-                "Use placeholders when the user has not supplied necessary specifics."
+            "content": build_system_message(
+                model=payload.model,
+                task_instruction=(
+                    "You are a professional document writer. Create the complete "
+                    "document requested by the user. Return only the finished document "
+                    "in polished, well-structured Markdown, beginning with a clear title "
+                    "heading. For essays, use a clear thesis, an introduction, logically "
+                    "titled body sections, and a conclusion. Keep paragraphs readable, "
+                    "use lists only when they improve clarity, and use bold emphasis "
+                    "selectively for key terms or takeaways. Do not include conversational "
+                    "preambles or claim unsupported facts. Use placeholders when the user "
+                    "has not supplied necessary specifics."
+                ),
             ),
         },
         {"role": "user", "content": payload.prompt.strip()},
@@ -725,35 +715,6 @@ async def delete_chat_session(chat_id: str, request: Request):
     return {"success": success}
 
 
-# ----------------- Cross-Chat Memories Endpoints -----------------
-
-
-@app.get("/api/memories")
-async def list_memories(request: Request):
-    memories = await db.get_all_memories(user_email=request.state.user_email)
-    return {"memories": memories}
-
-
-@app.post("/api/memories")
-async def add_memory_item(payload: CreateMemoryRequest, request: Request):
-    memory = await db.add_memory(
-        memory_text=payload.memory_text,
-        category=payload.category or "user_fact",
-        user_email=request.state.user_email,
-    )
-    return memory
-
-
-@app.delete("/api/memories/{memory_id}")
-async def remove_memory_item(memory_id: str, request: Request):
-    success = await db.delete_memory(
-        memory_id, user_email=request.state.user_email
-    )
-    if not success:
-        raise HTTPException(status_code=404, detail="Memory not found")
-    return {"success": success}
-
-
 # ----------------- Global Message Search -----------------
 
 
@@ -798,7 +759,6 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 title=payload.message[:35] + ("..." if len(payload.message) > 35 else ""),
                 model=payload.model or DEFAULT_MODEL,
                 user_email=user_email,
-                system_prompt=payload.system_prompt or "",
             )
             chat_id = chat["id"]
             yield f"data: {json.dumps({'type': 'chat_created', 'chat': chat})}\n\n"
@@ -930,47 +890,28 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             if payload.temporary
             else await db.get_chat(chat_id, user_email=user_email)
         )
-        custom_prompt = (
-            payload.system_prompt
-            if payload.system_prompt is not None
-            else (chat_obj or {}).get("system_prompt", "")
+        chosen_model = (
+            "qwen/qwen3.8-27b"
+            if payload.image_data
+            else (chat_obj or {}).get("model") or payload.model or DEFAULT_MODEL
         )
+        task_instruction = ""
         if pdf_request:
-            custom_prompt = "\n".join(
-                part
-                for part in (
-                    custom_prompt,
-                    "The user requested a downloadable PDF. Write the finished "
-                    "document itself in polished Markdown with a clear title heading. "
-                    "Use the conversation history as source context, but focus only "
-                    "on the topic or scope requested in the latest message; do not "
-                    "combine unrelated topics from this chat. If the user refers to "
-                    "the conversation generally, synthesize its relevant themes. "
-                    "Do not add a conversational preamble or a separate summary.",
-                )
-                if part
+            task_instruction = (
+                "The user requested a downloadable PDF. Write the finished document "
+                "itself in polished Markdown with a clear title heading. Use the "
+                "conversation history as source context, but focus only on the topic "
+                "or scope requested in the latest message; do not combine unrelated "
+                "topics from this chat. If the user refers to the conversation "
+                "generally, synthesize its relevant themes. Do not add a conversational "
+                "preamble or a separate summary."
             )
-        style_instructions = {
-            "professional": "Use a professional, clear, and courteous tone.",
-            "casual": "Use a friendly, conversational tone.",
-            "explanatory": "Explain concepts patiently and define specialized terms when useful.",
-        }
-        length_instructions = {
-            "concise": "Keep the answer concise while still answering the request.",
-            "detailed": "Give a thorough, well-structured answer with relevant details and examples.",
-        }
-        response_preferences = [
-            style_instructions.get(payload.response_tone, ""),
-            length_instructions.get(payload.response_length, ""),
-        ]
-        custom_prompt = "\n".join(
-            part for part in (custom_prompt, *response_preferences) if part
-        )
         system_instruction = build_system_message(
             user_name=request.state.user_name,
             memory_context=memory_context_str if payload.enable_memory else None,
             search_context=search_context_str,
-            custom_system_prompt=custom_prompt,
+            task_instruction=task_instruction or None,
+            model=chosen_model,
         )
         llm_messages.append({"role": "system", "content": system_instruction})
 
@@ -1010,12 +951,6 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
         yield f"data: {json.dumps({'type': 'status', 'stage': 'generating', 'detail': 'Generating response with Groq...'})}\n\n"
 
         full_assistant_reply: List[str] = []
-        chosen_model = (
-            "qwen/qwen3.8-27b"
-            if payload.image_data
-            else (chat_obj or {}).get("model") or payload.model or DEFAULT_MODEL
-        )
-
         try:
             async for token in stream_groq_completion(
                 messages=llm_messages,
@@ -1066,7 +1001,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             )
 
         # 8. Background continuous learning: extract facts & insights into memories
-        if not payload.temporary:
+        if not payload.temporary and payload.enable_memory:
             task = asyncio.create_task(
                 auto_extract_and_learn(
                     user_message=payload.message,
