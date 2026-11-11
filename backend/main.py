@@ -106,6 +106,11 @@ PDF_REQUEST_TOPIC_PATTERN = re.compile(
     r"\bpdf\b.{0,100}\b(?:about|on|from|based|using|please|for|of)\b",
     re.IGNORECASE,
 )
+PDF_CHAT_EXPLANATION_PATTERN = re.compile(
+    r"\b(?:also|and)\s+(?:please\s+)?(?:explain|describe|summari[sz]e|tell me about)\b"
+    r"|\b(?:explain|describe|summari[sz]e)\b.{0,60}\b(?:here|in (?:the )?chat|alongside|as well|too)\b",
+    re.IGNORECASE,
+)
 
 
 def _is_pdf_generation_request(message: str) -> bool:
@@ -113,6 +118,10 @@ def _is_pdf_generation_request(message: str) -> bool:
         PDF_REQUEST_ACTION_PATTERN.search(message)
         or PDF_REQUEST_TOPIC_PATTERN.search(message)
     )
+
+
+def _is_pdf_only_request(message: str) -> bool:
+    return _is_pdf_generation_request(message) and not PDF_CHAT_EXPLANATION_PATTERN.search(message)
 
 
 def _document_title_from_content(content: str, fallback: str) -> str:
@@ -720,6 +729,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
         retry_message_id = payload.retry_message_id
         user_message_id: Optional[str] = None
         pdf_request = _is_pdf_generation_request(payload.message)
+        pdf_only_request = pdf_request and _is_pdf_only_request(payload.message)
 
         if retry_message_id and payload.image_data:
             yield f"data: {json.dumps({'type': 'error', 'message': 'Image attachments cannot be retried after they are sent; attach the image again in a new message.'})}\n\n"
@@ -764,6 +774,9 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             ):
                 yield f"data: {json.dumps({'type': 'error', 'message': 'This response can no longer be retried.'})}\n\n"
                 return
+
+        if pdf_only_request:
+            yield f"data: {json.dumps({'type': 'document_mode', 'pdf_only': True})}\n\n"
 
         # Retrieve history before saving this message so it cannot be recalled as past context.
         memory_context_str = ""
@@ -884,7 +897,9 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 "or scope requested in the latest message; do not combine unrelated "
                 "topics from this chat. If the user refers to the conversation "
                 "generally, synthesize its relevant themes. Do not add a conversational "
-                "preamble or a separate summary."
+                "preamble, separate summary, or instructions about exporting the "
+                "document. Render requested charts as fenced Mermaid pie or "
+                "xychart-beta diagrams, and format data in Markdown tables."
             )
         system_instruction = build_system_message(
             user_name=request.state.user_name,
@@ -952,6 +967,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
         if pdf_request:
             document_metadata = {
                 "document_pdf": True,
+                "document_pdf_only": pdf_only_request,
                 "document_title": _document_title_from_content(
                     completed_text, "Chat document"
                 ),

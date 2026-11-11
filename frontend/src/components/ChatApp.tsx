@@ -772,6 +772,7 @@ export default function Home() {
     let activeChatId = currentChatIdRef.current;
     let accumulatedText = "";
     let capturedSources: SourceCitation[] = [];
+    let pdfOnlyRequest = false;
     let userMessageSaved = Boolean(retryMessageId);
 
     try {
@@ -854,8 +855,13 @@ export default function Home() {
               router.replace(`/chat/${encodeURIComponent(activeChatId)}`);
             } else if (data.type === "status") {
               if (data.stage && data.detail) {
-                setStreamStatus({ stage: data.stage, detail: data.detail });
+                setStreamStatus(pdfOnlyRequest
+                  ? { stage: "pdf_generating", detail: "Preparing your PDF..." }
+                  : { stage: data.stage, detail: data.detail });
               }
+            } else if (data.type === "document_mode" && data.pdf_only) {
+              pdfOnlyRequest = true;
+              setStreamStatus({ stage: "pdf_generating", detail: "Preparing your PDF..." });
             } else if (data.type === "sources") {
               capturedSources = data.sources || [];
               setCurrentStreamSources(capturedSources);
@@ -883,20 +889,22 @@ export default function Home() {
                 );
               });
             } else if (data.type === "warning") {
-              setStreamStatus({
-                stage: "search",
-                detail: `Search warning: ${data.message || "Search unavailable"}`,
-              });
-              setMessages((previous) => [
-                ...previous,
-                {
-                  id: `warning-${Date.now()}`,
-                  chat_id: activeChatId || "",
-                  role: "assistant",
-                  content: `⚠️ **Web search unavailable:** ${data.message || "Search failed."} The answer will continue without live search results.`,
-                  created_at: new Date().toISOString(),
-                },
-              ]);
+              if (!pdfOnlyRequest) {
+                setStreamStatus({
+                  stage: "search",
+                  detail: `Search warning: ${data.message || "Search unavailable"}`,
+                });
+                setMessages((previous) => [
+                  ...previous,
+                  {
+                    id: `warning-${Date.now()}`,
+                    chat_id: activeChatId || "",
+                    role: "assistant",
+                    content: `⚠️ **Web search unavailable:** ${data.message || "Search failed."} The answer will continue without live search results.`,
+                    created_at: new Date().toISOString(),
+                  },
+                ]);
+              }
             } else if (data.type === "error") {
               const errorText = typeof data.message === "string" ? data.message : "The request failed.";
               setMessages((previous) => [

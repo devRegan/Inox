@@ -14,6 +14,7 @@ from main import (
     UpdateChatRequest,
     VerifiedSupabaseUser,
     _is_pdf_generation_request,
+    _is_pdf_only_request,
     app,
     db,
     verify_supabase_access_token,
@@ -240,7 +241,12 @@ class LocalApiSecurityTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
+        self.assertLess(
+            response.text.index('"type": "document_mode"'),
+            response.text.index('"type": "token"'),
+        )
         self.assertIn('"document_pdf": true', response.text)
+        self.assertIn('"document_pdf_only": true', response.text)
         self.assertIn('"document_title": "The Automobile"', response.text)
         self.assertEqual(
             [message["content"] for message in captured["messages"][1:]],
@@ -257,6 +263,8 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertTrue(_is_pdf_generation_request("Make me a PDF about cars"))
         self.assertTrue(_is_pdf_generation_request("Create a PDF from this conversation"))
         self.assertFalse(_is_pdf_generation_request("What is a PDF file?"))
+        self.assertTrue(_is_pdf_only_request("Make a PDF about cars"))
+        self.assertFalse(_is_pdf_only_request("Make a PDF about cars and explain it here too"))
 
     def test_document_pdf_download_formats_generated_content(self):
         response = self.client.post(

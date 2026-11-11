@@ -154,23 +154,25 @@ const ChatMessageItem = memo(function ChatMessageItem({
   return (
     <div className="flex flex-col items-start w-full gap-3">
       {/* AI Meta Header */}
-      <div className="flex items-center justify-between w-full">
-        <div className="flex items-center gap-2">
-          <Image
-            alt="Ionx Logo"
-            className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
-            src="/icons/Ionx.png"
-            width={20}
-            height={20}
-          />
-          <span className="text-xs font-semibold text-on-surface tracking-tight">
-            Ionx
-          </span>
+      {msg.metadata?.document_pdf_only !== true && (
+        <div className="flex items-center justify-between w-full">
+          <div className="flex items-center gap-2">
+            <Image
+              alt="Ionx Logo"
+              className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
+              src="/icons/Ionx.png"
+              width={20}
+              height={20}
+            />
+            <span className="text-xs font-semibold text-on-surface tracking-tight">
+              Ionx
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Web Search Sources - Images */}
-      {msg.sources?.some(
+      {msg.metadata?.document_pdf_only !== true && msg.sources?.some(
         (source) => source.kind === "image" && source.url.startsWith("https://")
       ) && (
         <div className="w-full space-y-2">
@@ -215,7 +217,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
       )}
 
       {/* Web Search Sources - Citations */}
-      {msg.sources?.some((source) => source.kind !== "image") && (
+      {msg.metadata?.document_pdf_only !== true && msg.sources?.some((source) => source.kind !== "image") && (
         <div className="w-full bg-surface-container-low/50 border border-white/5 rounded-lg p-2.5 space-y-1.5">
           <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
             <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
@@ -263,13 +265,22 @@ const ChatMessageItem = memo(function ChatMessageItem({
       )}
 
       {/* Text / Markdown Content */}
-      <div className="flex flex-col gap-2.5 w-full text-sm text-on-surface leading-relaxed">
-        <MarkdownRenderer content={msg.content} />
-      </div>
+      {msg.metadata?.document_pdf_only === true ? (
+        <div className="flex w-full items-center gap-2 text-sm text-on-surface-variant">
+          <span aria-hidden="true" className="material-symbols-outlined text-primary">picture_as_pdf</span>
+          <span>{String(msg.metadata.document_title || "PDF document")}</span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5 w-full text-sm text-on-surface leading-relaxed">
+          <MarkdownRenderer content={msg.content} />
+        </div>
+      )}
 
       {/* Action Toolbar */}
       <div className="flex items-center flex-wrap gap-1 pt-1 text-on-surface-variant">
-        <button
+        {msg.metadata?.document_pdf_only !== true && (
+          <>
+            <button
           onClick={() => onCopy(msg.id, msg.content)}
           className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
           title="Copy response"
@@ -280,8 +291,8 @@ const ChatMessageItem = memo(function ChatMessageItem({
           <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
         </button>
 
-        {canRetry && (
-          <button
+            {canRetry && (
+              <button
             disabled={isStreaming}
             onClick={() => {
               if (previousMessage?.role === "user") {
@@ -329,6 +340,8 @@ const ChatMessageItem = memo(function ChatMessageItem({
                 <span className="material-symbols-outlined text-[14px]">summarize</span>
                 <span>Summarize</span>
               </button>
+            )}
+          </>
             )}
           </>
         )}
@@ -712,39 +725,42 @@ export default function ChatArea({
           {/* Active Streaming Card */}
           {isStreaming && (
             <div className="flex flex-col items-start w-full gap-3">
-              <div className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-2">
-                  <Image
-                    alt="Ionx Logo"
-                    className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
-                    src="/icons/Ionx.png"
-                    width={20}
-                    height={20}
-                  />
-                  <span className="text-xs font-semibold text-on-surface tracking-tight">
-                    Ionx
-                  </span>
-                </div>
-                <span className="font-label-mono text-[10px] text-secondary tracking-wide bg-surface-container/60 border border-white/5 px-2 py-0.5 rounded-md">
-                  Streaming tokens...
-                </span>
-              </div>
+              {streamStatus.stage !== "pdf_generating" && (
+                <>
+                  <div className="flex items-center justify-between w-full">
+                    <div className="flex items-center gap-2">
+                      <Image
+                        alt="Ionx Logo"
+                        className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
+                        src="/icons/Ionx.png"
+                        width={20}
+                        height={20}
+                      />
+                      <span className="text-xs font-semibold text-on-surface tracking-tight">
+                        Ionx
+                      </span>
+                    </div>
+                    <span className="font-label-mono text-[10px] text-secondary tracking-wide bg-surface-container/60 border border-white/5 px-2 py-0.5 rounded-md">
+                      Streaming tokens...
+                    </span>
+                  </div>
 
-              {/* Streaming Status Card */}
-              <div className="w-full bg-surface-container-low/70 border border-white/5 p-2 rounded-lg">
-                <div className="flex items-center gap-2 text-xs text-on-surface px-1">
-                  <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">
-                    psychology
-                  </span>
-                  <span className="font-medium">Live status</span>
-                  <span className="font-label-mono text-[10px] text-outline bg-surface-container px-2 py-0.2 rounded-md">
-                    {streamStatus.detail || "Generating..."}
-                  </span>
-                </div>
-              </div>
+                  <div className="w-full bg-surface-container-low/70 border border-white/5 p-2 rounded-lg">
+                    <div className="flex items-center gap-2 text-xs text-on-surface px-1">
+                      <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">
+                        psychology
+                      </span>
+                      <span className="font-medium">Live status</span>
+                      <span className="font-label-mono text-[10px] text-outline bg-surface-container px-2 py-0.2 rounded-md">
+                        {streamStatus.detail || "Generating..."}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
 
               {/* Streaming Content */}
-              {currentStreamSources.length > 0 && (
+              {streamStatus.stage !== "pdf_generating" && currentStreamSources.length > 0 && (
                 <div className="flex flex-wrap gap-2 w-full">
                   {currentStreamSources.map((source) => (
                     <a
@@ -760,7 +776,13 @@ export default function ChatArea({
                 </div>
               )}
 
-              <div className="w-full text-sm text-on-surface leading-relaxed">
+              {streamStatus.stage === "pdf_generating" ? (
+                <div className="flex items-center gap-2 text-sm text-on-surface-variant">
+                  <span aria-hidden="true" className="material-symbols-outlined text-primary">picture_as_pdf</span>
+                  <span>Preparing your PDF...</span>
+                </div>
+              ) : (
+                <div className="w-full text-sm text-on-surface leading-relaxed">
                 {currentStreamContent ? (
                   <div className="whitespace-pre-wrap break-words">
                     {currentStreamContent}
@@ -772,7 +794,8 @@ export default function ChatArea({
                     <span>Ionx is synthesizing reasoning...</span>
                   </div>
                 )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 

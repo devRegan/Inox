@@ -56,7 +56,7 @@ export interface ModelInfo {
 }
 
 export interface StreamStatus {
-  stage: "memory" | "memory_loaded" | "search" | "search_completed" | "generating" | "idle";
+  stage: "memory" | "memory_loaded" | "search" | "search_completed" | "generating" | "pdf_generating" | "idle";
   detail: string;
 }
 

@@ -31,6 +31,19 @@ class DocumentPdfTests(unittest.TestCase):
         self.assertIn("Analysis", html_out)
         self.assertIn("Everything is working smoothly.", html_out)
 
+    def test_build_document_html_renders_mermaid_bar_and_pie_charts_as_svg(self):
+        html_out = build_document_html(
+            "Metrics",
+            '```mermaid\nbar\ntitle Monthly Players\nxAxis Jan Feb Mar\nyAxis 0 10 20 30\nseries "Players" : 12 20 25\n```\n\n'
+            '```mermaid\npie\ntitle Player Direction\n"Increase" : 4\n"Decrease" : 5\n```',
+        )
+
+        self.assertEqual(html_out.count("<svg"), 2)
+        self.assertIn("Monthly Players", html_out)
+        self.assertIn("Player Direction", html_out)
+        self.assertIn('aria-label="Player Direction"', html_out)
+        self.assertNotIn("<pre>", html_out)
+
     def test_build_document_pdf_returns_valid_pdf_bytes(self):
         pdf = build_document_pdf(
             "Test Document",
