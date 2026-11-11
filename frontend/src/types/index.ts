@@ -72,4 +72,5 @@ export interface StreamEvent {
   chat_id?: string;
   message_id?: string;
   title?: string;
+  pdf_only?: boolean;
 }
