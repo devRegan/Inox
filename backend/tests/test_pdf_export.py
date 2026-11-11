@@ -1,45 +1,43 @@
+from datetime import datetime, timezone
 import unittest
 
-from reportlab.lib.styles import ParagraphStyle
-
 from pdf_export import (
-    _message_content_flowables,
-    _register_fonts,
-    _supported_text,
+    _clean_markdown_content,
+    build_document_html,
     build_document_pdf,
 )
 
 
 class DocumentPdfTests(unittest.TestCase):
-    def test_supported_text_preserves_markdown_line_breaks(self):
-        font_name = _register_fonts()
-        content = "# Title\n\n## Introduction\n\nA paragraph."
+    def test_clean_markdown_skips_matching_title_heading(self):
+        content = "# Essay Title\n\n## Section 1\n\nIntroductory text."
+        cleaned = _clean_markdown_content(content, "Essay Title")
+        self.assertNotIn("# Essay Title", cleaned)
+        self.assertIn("## Section 1", cleaned)
 
-        self.assertEqual(_supported_text(content, font_name), content)
+    def test_clean_markdown_keeps_different_headings(self):
+        content = "# Different Heading\n\nBody text."
+        cleaned = _clean_markdown_content(content, "Main Topic")
+        self.assertIn("# Different Heading", cleaned)
 
-    def test_content_flowables_parse_headings_and_skip_duplicate_title(self):
-        style = ParagraphStyle("TestStyle")
-        styles = {
-            "body": style,
-            "heading1": style,
-            "heading2": style,
-            "heading3": style,
-            "list": style,
-        }
-        content = "# Essay title\n\n## Introduction\n\nA **clear** opening."
+    def test_build_document_html_contains_header_and_content(self):
+        html_out = build_document_html(
+            title="Project Report",
+            content="## Analysis\n\nEverything is working smoothly.",
+            generated_at=datetime(2026, 11, 11, tzinfo=timezone.utc),
+        )
+        self.assertIn("Project Report", html_out)
+        self.assertIn("November 11, 2026", html_out)
+        self.assertIn("Analysis", html_out)
+        self.assertIn("Everything is working smoothly.", html_out)
 
-        paragraphs = [
-            item.getPlainText()
-            for item in _message_content_flowables(content, styles, title="Essay title")
-            if hasattr(item, "getPlainText")
-        ]
-
-        self.assertEqual(paragraphs, ["Introduction", "A clear opening."])
-
-    def test_build_document_pdf_includes_document_title(self):
-        pdf = build_document_pdf("Essay title", "# Essay title\n\nA short essay.")
-
+    def test_build_document_pdf_returns_valid_pdf_bytes(self):
+        pdf = build_document_pdf(
+            "Test Document",
+            "# Test Document\n\nThis is a paragraph with **bold** text, `inline code`, and a list:\n\n- Point 1\n- Point 2\n\n| Col A | Col B |\n|---|---|\n| 1 | 2 |\n",
+        )
         self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf), 1000)
 
 
 if __name__ == "__main__":
