@@ -289,18 +289,6 @@ async def require_local_session(request: Request, call_next):
 # ----------------- Request Models -----------------
 
 
-class CreateChatRequest(BaseModel):
-    title: Optional[str] = Field("New Conversation", max_length=200)
-    model: Optional[str] = DEFAULT_MODEL
-
-    @field_validator("model")
-    @classmethod
-    def validate_model(cls, model: Optional[str]) -> Optional[str]:
-        if model is not None and model not in {item["id"] for item in AVAILABLE_MODELS}:
-            raise ValueError("Unsupported model")
-        return model
-
-
 class UpdateChatRequest(BaseModel):
     title: Optional[str] = Field(None, max_length=200)
     is_pinned: Optional[bool] = None
@@ -540,16 +528,6 @@ async def list_chats(request: Request):
     return {"chats": chats}
 
 
-@app.post("/api/chats")
-async def create_new_chat(payload: CreateChatRequest, request: Request):
-    chat = await db.create_chat(
-        title=payload.title or "New Conversation",
-        model=payload.model or DEFAULT_MODEL,
-        user_email=request.state.user_email,
-    )
-    return chat
-
-
 @app.post("/api/chats/save-temporary")
 async def save_temporary_chat(payload: SaveTemporaryChatRequest, request: Request):
     chat = await db.create_chat(
@@ -738,6 +716,7 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
 
     async def generate_events():
         chat_id = payload.chat_id or ("temporary-chat" if payload.temporary else None)
+        created_new_chat = False
         retry_message_id = payload.retry_message_id
         user_message_id: Optional[str] = None
         pdf_request = _is_pdf_generation_request(payload.message)
@@ -756,11 +735,12 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 return
         elif not chat_id:
             chat = await db.create_chat(
-                title=payload.message[:35] + ("..." if len(payload.message) > 35 else ""),
+                title="New Conversation",
                 model=payload.model or DEFAULT_MODEL,
                 user_email=user_email,
             )
             chat_id = chat["id"]
+            created_new_chat = True
             yield f"data: {json.dumps({'type': 'chat_created', 'chat': chat})}\n\n"
         else:
             existing_chat = await db.get_chat(chat_id, user_email=user_email)
@@ -959,8 +939,6 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
                 full_assistant_reply.append(token)
                 yield f"data: {json.dumps({'type': 'token', 'token': token})}\n\n"
         except Exception as exc:
-            import logging
-
             logging.exception("Groq stream failed")
             yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
             return
@@ -1012,10 +990,60 @@ async def stream_chat(payload: ChatStreamRequest, request: Request):
             )
             task.add_done_callback(_report_background_task_error)
 
-        # 9. Update chat title if first message
+        # 9. Generate a title after the first complete exchange.
         if not payload.temporary:
             chat_obj = await db.get_chat(chat_id, user_email=user_email)
         chat_title = chat_obj.get("title", "New Conversation") if chat_obj else "New Conversation"
+        if created_new_chat and chat_title == "New Conversation":
+            fallback_title = " ".join(payload.message.strip().split())
+            fallback_title = fallback_title[:35] + ("..." if len(fallback_title) > 35 else "")
+            generated_title = ""
+            try:
+                title_tokens: List[str] = []
+                async for token in stream_groq_completion(
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": (
+                                "Write a concise conversation title of at most 8 words. "
+                                "Return only the title, with no quotes or punctuation at the end."
+                            ),
+                        },
+                        {
+                            "role": "user",
+                            "content": (
+                                f"First message: {payload.message[:600]}\n"
+                                f"Assistant response: {completed_text[:600]}"
+                            ),
+                        },
+                    ],
+                    model="openai/gpt-oss-20b",
+                    temperature=0.2,
+                    max_tokens=32,
+                ):
+                    title_tokens.append(token)
+                generated_title = " ".join("".join(title_tokens).split())
+                generated_title = generated_title.strip("\"'` ")
+                if generated_title.lower().startswith("title:"):
+                    generated_title = generated_title[6:].strip()
+                generated_title = generated_title[:80].strip()
+            except Exception:
+                logging.exception("Could not generate a chat title; using the first message.")
+
+            title_candidate = generated_title or fallback_title or "New Conversation"
+            try:
+                updated_chat = await db.update_chat(
+                    chat_id,
+                    {"title": title_candidate},
+                    user_email=user_email,
+                )
+                if updated_chat:
+                    chat_obj = updated_chat
+                    chat_title = updated_chat.get("title", title_candidate)
+                else:
+                    logging.warning("Could not persist generated title for chat %s", chat_id)
+            except Exception:
+                logging.exception("Could not persist generated title for chat %s", chat_id)
 
         done_event = {
             "type": "done",

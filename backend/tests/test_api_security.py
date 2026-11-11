@@ -75,6 +75,88 @@ class LocalApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         get_chats.assert_awaited_once_with(user_email="alice@example.com")
 
+    def test_first_message_creates_chat_and_generates_title_after_response(self):
+        chat = {
+            "id": "new-chat-id",
+            "title": "New Conversation",
+            "model": "openai/gpt-oss-120b",
+            "is_pinned": False,
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "updated_at": "2026-01-01T00:00:00+00:00",
+        }
+        saved_user_message = {
+            "id": "user-message-id",
+            "role": "user",
+            "content": "Explain the solar system",
+        }
+        saved_assistant_message = {
+            "id": "assistant-message-id",
+            "role": "assistant",
+            "content": "The solar system contains the Sun and orbiting bodies.",
+        }
+        updated_chat = {**chat, "title": "Our Solar System"}
+        called_models = []
+
+        async def fake_stream(messages, model, **kwargs):
+            called_models.append(model)
+            if model == "openai/gpt-oss-20b":
+                yield "Our Solar System"
+            else:
+                yield saved_assistant_message["content"]
+
+        with (
+            patch("main.db.create_chat", new=AsyncMock(return_value=chat)) as create_chat,
+            patch("main.db.get_chat", new=AsyncMock(return_value=chat)),
+            patch(
+                "main.db.add_message",
+                new=AsyncMock(
+                    side_effect=[saved_user_message, saved_assistant_message]
+                ),
+            ),
+            patch(
+                "main.db.get_messages",
+                new=AsyncMock(return_value=[saved_user_message]),
+            ),
+            patch(
+                "main.db.update_chat",
+                new=AsyncMock(return_value=updated_chat),
+            ) as update_chat,
+            patch("main.should_trigger_search", return_value=False),
+            patch("main.stream_groq_completion", side_effect=fake_stream),
+        ):
+            removed_create_response = self.client.post(
+                "/api/chats",
+                headers=self.auth_headers,
+                json={"title": "New Conversation"},
+            )
+            response = self.client.post(
+                "/api/chat/stream",
+                headers=self.auth_headers,
+                json={
+                    "message": "Explain the solar system",
+                    "enable_memory": False,
+                    "enable_web_search": False,
+                },
+            )
+
+        self.assertEqual(removed_create_response.status_code, 405)
+        self.assertEqual(response.status_code, 200)
+        create_chat.assert_awaited_once_with(
+            title="New Conversation",
+            model="openai/gpt-oss-120b",
+            user_email="alice@example.com",
+        )
+        self.assertEqual(
+            called_models,
+            ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+        )
+        update_chat.assert_awaited_once_with(
+            "new-chat-id",
+            {"title": "Our Solar System"},
+            user_email="alice@example.com",
+        )
+        self.assertIn('"title": "Our Solar System"', response.text)
+
     def test_document_generation_uses_selected_ai_model_and_returns_draft(self):
         captured = {}
 

@@ -68,12 +68,14 @@ To create a PDF, ask for one in the chat and specify a topic or scope (for examp
 
 ## How a chat request travels
 
+Opening `/` redirects to `/new`. A new chat remains UI-only until its first message is sent; then the backend creates the conversation and saves the message. The frontend replaces the URL with `/chat/<id>` without a page reload, and the backend generates and saves a concise title after the first assistant response. Leaving `/new` without sending a message creates no conversation.
+
 1. The user signs in through Supabase Auth. Supabase returns an access token that the frontend keeps in the browser's auth session.
 2. The frontend requests a backend session token, then sends both tokens with protected API calls.
 3. FastAPI checks the backend session token and verifies the Supabase access token with Supabase Auth. The verified identity determines which account's data is accessible.
 4. The backend loads recent chat history and, when Memory is enabled, retrieves relevant saved context and past-chat excerpts. If Web Search is enabled, it requests results from Tavily. Both options start enabled and can be turned off in Settings.
 5. FastAPI assembles the instructions and context, then streams the request to Groq. The backend forwards response tokens to the browser using Server-Sent Events (SSE).
-6. For a saved chat, the user message and final assistant response are persisted through the backend. When Memory is enabled, relevant facts may be extracted in the background for future chats.
+6. For a saved chat, the first message creates the chat record and is persisted with the final assistant response through the backend. When Memory is enabled, relevant facts may be extracted in the background for future chats.
 7. The frontend renders the response and any citations or actions. For a PDF response, the user can request a formatted PDF download.
 
 Temporary chats are held in frontend state until the user chooses to save them. They are not written to the chat database as the conversation happens.

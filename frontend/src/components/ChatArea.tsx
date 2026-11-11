@@ -501,6 +501,12 @@ export default function ChatArea({
     return () => window.cancelAnimationFrame(frame);
   }, [currentChatId]);
 
+  useEffect(() => {
+    if (!currentChatId && messages.length === 0) {
+      textareaRef.current?.focus();
+    }
+  }, [currentChatId, messages.length]);
+
   const handleConversationScroll = () => {
     const conversation = conversationRiverRef.current;
     if (!conversation) return;

@@ -99,19 +99,6 @@ export async function fetchChats(): Promise<Chat[]> {
   return data.chats || [];
 }
 
-export async function createChat(
-  title: string,
-  model: string
-): Promise<Chat> {
-  const res = await apiFetch(`${BACKEND_URL}/api/chats`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: jsonStringifySafe({ title, model }),
-  });
-  if (!res.ok) throw new Error("Failed to create chat");
-  return res.json();
-}
-
 export async function saveTemporaryChat(
   title: string,
   model: string,
