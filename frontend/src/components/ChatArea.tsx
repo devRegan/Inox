@@ -2,11 +2,66 @@
 
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Download } from "lucide-react";
-import LocalIcon from "@/components/LocalIcon";
+import {
+  ArrowUp,
+  BarChart3,
+  Brain,
+  Check,
+  ChevronDown,
+  Cpu,
+  Download,
+  Edit3,
+  ExternalLink,
+  FileCode,
+  FileText,
+  Globe,
+  ImageIcon,
+  Menu,
+  Moon,
+  MoreHorizontal,
+  PanelLeftOpen,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  Sun,
+  X,
+  Zap,
+} from "lucide-react";
 import { downloadDocumentPdf } from "@/lib/api";
-import { Message, ModelInfo, SourceCitation, StreamStatus } from "@/types";
+import { AppTheme, Message, ModelInfo, SourceCitation, StreamStatus } from "@/types";
 import MarkdownRenderer from "./MarkdownRenderer";
+
+interface PromptTemplate {
+  name: string;
+  prompt: string;
+  custom?: boolean;
+}
+
+const PROMPT_TEMPLATES: PromptTemplate[] = [
+  {
+    name: "📊 Comprehensive PDF Report",
+    prompt: "Generate an in-depth analysis report with structured sections, tables, vector charts, and key takeaways, and export as PDF:",
+  },
+  {
+    name: "⚡ System Architecture & Code",
+    prompt: "Architect a production-ready system design with clear database schema, component breakdown, and clean implementation code:",
+  },
+  {
+    name: "🌐 Deep Web Research",
+    prompt: "Perform a deep web search on the latest benchmarks, news, and official sources for:",
+  },
+  {
+    name: "🔍 Code Review & Optimization",
+    prompt: "Review the following code for bugs, edge cases, latency bottlenecks, and structural improvements:",
+  },
+  {
+    name: "📝 Executive Summary",
+    prompt: "Synthesize the following information into an executive summary with a decision matrix and bullet takeaways:",
+  },
+];
 
 interface ChatAreaProps {
   accountId: string;
@@ -23,6 +78,12 @@ interface ChatAreaProps {
   models: ModelInfo[];
   selectedModel: string;
   onSelectModel: (modelId: string) => void;
+  webSearchEnabled?: boolean;
+  onToggleWebSearch?: () => void;
+  memoryEnabled?: boolean;
+  onToggleMemory?: () => void;
+  theme?: AppTheme;
+  onToggleTheme?: () => void;
   onSendMessage: (
     text: string,
     retryMessageId?: string,
@@ -45,6 +106,104 @@ const getModelDisplayName = (model: ModelInfo) => {
   const parameter = model.id.match(/(\d+b)$/i)?.[1];
   return parameter ? `${parameter.toUpperCase()} Groq` : model.name;
 };
+
+/* Document Artifact Card for High-Quality PDFs */
+function DocumentArtifactCard({
+  title,
+  content,
+  isPdfOnly,
+  isDownloading,
+  onDownload,
+  downloadError,
+}: {
+  title: string;
+  content: string;
+  isPdfOnly: boolean;
+  isDownloading: boolean;
+  onDownload: () => void;
+  downloadError?: string | null;
+}) {
+  const [showMarkdown, setShowMarkdown] = useState(false);
+
+  return (
+    <div className="w-full my-3.5 rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/10 via-surface-container to-surface-container-high/90 p-4 sm:p-5 shadow-xl backdrop-blur-xl animate-fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 via-rose-600 to-amber-600 text-white shadow-lg shadow-rose-500/25">
+            <FileText className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-rose-500/15 text-rose-400 border border-rose-500/25">
+                PDF DOCUMENT
+              </span>
+              <span className="text-[11px] text-on-surface-variant font-mono">
+                WeasyPrint Vector Engine
+              </span>
+            </div>
+            <h3 className="text-sm sm:text-base font-bold text-on-surface truncate">
+              {title}
+            </h3>
+            <p className="text-xs text-on-surface-variant mt-0.5">
+              Includes formatted sections, tables, vector charts & styled typography.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={isDownloading}
+          onClick={onDownload}
+          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-primary to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white font-semibold text-xs shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 transition-all cursor-pointer disabled:opacity-50 active:scale-98 shrink-0"
+        >
+          {isDownloading ? (
+            <>
+              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              <span>Generating PDF...</span>
+            </>
+          ) : (
+            <>
+              <Download className="w-4 h-4" />
+              <span>Download PDF</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {downloadError && (
+        <div className="mt-3 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-lg">
+          {downloadError}
+        </div>
+      )}
+
+      {isPdfOnly && (
+        <div className="mt-3.5 pt-3 border-t border-outline flex flex-col">
+          <button
+            type="button"
+            onClick={() => setShowMarkdown(!showMarkdown)}
+            className="flex items-center gap-1.5 text-xs text-on-surface-variant hover:text-on-surface font-medium cursor-pointer self-start"
+          >
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                showMarkdown ? "rotate-180" : ""
+              }`}
+            />
+            <span>
+              {showMarkdown
+                ? "Hide document text preview"
+                : "View document text preview"}
+            </span>
+          </button>
+          {showMarkdown && (
+            <div className="mt-3 pt-2 text-on-surface">
+              <MarkdownRenderer content={content} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface ChatMessageItemProps {
   msg: Message;
@@ -90,20 +249,18 @@ const ChatMessageItem = memo(function ChatMessageItem({
       .replace(/\n\n\[Image attached: [^\]]+\]$/, "")
       .trim();
     return (
-      <div className="group chat-message-shell user-message flex flex-col items-end w-full gap-1">
+      <div className="group user-message flex flex-col items-end w-full gap-1 animate-fade-in-up">
         <div className="flex items-center mb-0.5">
           <button
             onClick={() => onEditDraft(visibleUserContent)}
-            className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 text-on-surface-variant hover:text-on-surface rounded-md hover:bg-surface-container-high cursor-pointer"
+            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high cursor-pointer"
             title="Edit message"
           >
-            <span className="material-symbols-outlined !text-white bg-transparent text-[13px]">
-              edit
-            </span>
+            <Edit3 className="w-3.5 h-3.5" />
           </button>
         </div>
         <div className="flex items-start gap-2.5 max-w-2xl">
-          <div className="chat-message-bubble max-w-full rounded-lg border border-white/10 bg-surface-container-high p-3.5 text-sm leading-relaxed text-on-surface shadow-sm">
+          <div className="chat-message-bubble max-w-full rounded-2xl rounded-tr-sm p-3.5 sm:p-4 text-[14px] leading-relaxed text-on-surface shadow-sm">
             {msg.imagePreview && (
               <Image
                 src={msg.imagePreview}
@@ -111,31 +268,31 @@ const ChatMessageItem = memo(function ChatMessageItem({
                 width={320}
                 height={240}
                 unoptimized
-                className="mb-2 max-h-60 w-auto max-w-full rounded-md object-contain"
+                className="mb-2 max-h-60 w-auto max-w-full rounded-xl object-contain ring-1 ring-white/10"
               />
             )}
             {attachedImageName && !msg.imagePreview && (
-              <p className="mb-2 flex items-center gap-1.5 text-xs text-on-surface-variant">
-                <span className="material-symbols-outlined text-[15px]">image</span>
+              <p className="mb-2 flex items-center gap-1.5 text-xs text-on-surface-variant font-mono">
+                <ImageIcon className="w-3.5 h-3.5" />
                 {attachedImageName}
               </p>
             )}
-            {visibleUserContent}
+            <div className="whitespace-pre-wrap break-words">{visibleUserContent}</div>
           </div>
           {profileAvatarDataUrl ? (
             <Image
               src={profileAvatarDataUrl}
               alt=""
               title={profileDisplayName}
-              width={28}
-              height={28}
+              width={30}
+              height={30}
               unoptimized
-              className="mt-0.5 h-7 w-7 shrink-0 rounded-md border border-white/10 object-cover shadow-sm"
+              className="mt-0.5 h-7 w-7 shrink-0 rounded-xl border border-outline object-cover shadow-sm"
             />
           ) : (
             <div
               title={profileDisplayName}
-              className="mt-0.5 flex h-7 w-7 shrink-0 select-none items-center justify-center rounded-md border border-white/10 bg-surface-container-high text-xs font-bold text-primary shadow-sm"
+              className="mt-0.5 flex h-7 w-7 shrink-0 select-none items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-xs font-bold text-primary shadow-sm"
             >
               {(profileDisplayName.trim()[0] || "U").toUpperCase()}
             </div>
@@ -150,166 +307,185 @@ const ChatMessageItem = memo(function ChatMessageItem({
     isLast &&
     previousMessage?.role === "user" &&
     !previousMessage?.content.includes("[Image attached:");
+  const hasPdf =
+    msg.metadata?.document_pdf === true ||
+    msg.metadata?.document_pdf_only === true;
+  const isPdfOnly = msg.metadata?.document_pdf_only === true;
+  const docTitle = String(msg.metadata?.document_title || "Generated Document");
 
   return (
-    <div className="chat-message-shell assistant-message flex flex-col items-start w-full gap-3">
+    <div className="assistant-message flex flex-col items-start w-full gap-3 animate-fade-in-up">
       {/* AI Meta Header */}
-      {msg.metadata?.document_pdf_only !== true && (
-        <div className="chat-message-header flex items-center justify-between w-full">
-          <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between w-full">
+        <div className="flex items-center gap-2">
+          <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-tr from-indigo-500/25 to-emerald-500/20 ring-1 ring-white/10 shadow-sm">
             <Image
               alt="Ionx Logo"
-              className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
+              className="w-4 h-4 object-contain"
               src="/icons/Ionx.png"
-              width={20}
-              height={20}
+              width={16}
+              height={16}
             />
-            <span className="text-xs font-semibold text-on-surface tracking-tight">
-              Ionx
-            </span>
           </div>
+          <span className="text-xs font-bold text-on-surface tracking-tight">
+            Ionx
+          </span>
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant">
+            Reasoning
+          </span>
         </div>
-      )}
+      </div>
 
       {/* Web Search Sources - Images */}
-      {msg.metadata?.document_pdf_only !== true && msg.sources?.some(
-        (source) => source.kind === "image" && source.url.startsWith("https://")
-      ) && (
-        <div className="chat-source-grid w-full space-y-2">
-          <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
-            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
-              image
-            </span>
-            <span>IMAGES FROM THE WEB</span>
+      {!isPdfOnly &&
+        msg.sources?.some(
+          (source) => source.kind === "image" && source.url.startsWith("https://")
+        ) && (
+          <div className="w-full space-y-2">
+            <div className="flex items-center gap-1.5 text-xs text-secondary font-medium font-mono">
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>IMAGES FROM THE WEB</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {msg.sources
+                .filter(
+                  (source) =>
+                    source.kind === "image" && source.url.startsWith("https://")
+                )
+                .map((source, idx) => (
+                  <a
+                    key={`${source.url}-${idx}`}
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group overflow-hidden rounded-xl border border-outline bg-surface-container hover:border-primary/40 transition-all shadow-sm"
+                    title={source.snippet || source.title}
+                  >
+                    <div className="relative aspect-[4/3] bg-surface-container-high">
+                      <Image
+                        src={source.url}
+                        alt={source.snippet || source.title || "Web image result"}
+                        fill
+                        unoptimized
+                        sizes="(max-width: 640px) 50vw, 33vw"
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <span className="block truncate px-2.5 py-1.5 text-[11px] text-on-surface-variant font-medium">
+                      {source.title || "View image"}
+                    </span>
+                  </a>
+                ))}
+            </div>
           </div>
-          <div className="chat-source-grid grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {msg.sources
-              .filter(
-                (source) =>
-                  source.kind === "image" && source.url.startsWith("https://")
-              )
-              .map((source, idx) => (
-                <a
-                  key={`${source.url}-${idx}`}
-                  href={source.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="chat-source-card group overflow-hidden rounded-lg border border-white/10 bg-surface-container"
-                  title={source.snippet || source.title}
-                >
-                  <div className="relative aspect-[4/3]">
-                    <Image
-                      src={source.url}
-                      alt={source.snippet || source.title || "Web image result"}
-                      fill
-                      unoptimized
-                      sizes="(max-width: 640px) 50vw, 33vw"
-                      className="object-cover"
-                    />
-                  </div>
-                  <span className="block truncate px-2 py-1.5 text-[10px] text-on-surface-variant">
-                    {source.title || "View image"}
-                  </span>
-                </a>
-              ))}
-          </div>
-        </div>
-      )}
+        )}
 
       {/* Web Search Sources - Citations */}
-      {msg.metadata?.document_pdf_only !== true && msg.sources?.some((source) => source.kind !== "image") && (
-        <div className="chat-source-grid w-full bg-surface-container-low/50 border border-white/5 rounded-lg p-2.5 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
-            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
-              travel_explore
-            </span>
-            <span>
-              LIVE WEB CITATIONS (
-              {msg.sources.filter((source) => source.kind !== "image").length})
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            {msg.sources
-              .filter((source) => source.kind !== "image")
-              .map((s, idx) => (
-                <a
-                  key={`${s.url}-${idx}`}
-                  href={s.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start justify-between gap-3 rounded-md border border-white/5 bg-surface-container p-2.5 text-xs text-on-surface hover:bg-surface-container-high"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{s.title}</span>
-                    {s.snippet && (
-                      <span className="mt-1 line-clamp-2 block text-[10px] leading-4 text-on-surface-variant">
-                        {s.snippet}
-                      </span>
-                    )}
-                    {typeof s.score === "number" && Number.isFinite(s.score) && (
-                      <span className="mt-1 block text-[10px] text-secondary">
-                        Relevance: {Math.round(Math.max(0, Math.min(1, s.score)) * 100)}%
-                      </span>
-                    )}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="material-symbols-outlined shrink-0 text-[12px]"
+      {!isPdfOnly &&
+        msg.sources?.some((source) => source.kind !== "image") && (
+          <div className="w-full bg-surface-container/60 border border-outline rounded-2xl p-3 space-y-2 backdrop-blur-sm shadow-sm">
+            <div className="flex items-center gap-1.5 text-xs text-secondary font-semibold font-mono">
+              <Globe className="w-3.5 h-3.5" />
+              <span>
+                LIVE CITATIONS (
+                {msg.sources.filter((source) => source.kind !== "image").length})
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {msg.sources
+                .filter((source) => source.kind !== "image")
+                .map((s, idx) => (
+                  <a
+                    key={`${s.url}-${idx}`}
+                    href={s.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-outline bg-surface-container-high/50 p-2.5 text-xs text-on-surface hover:bg-surface-container-high hover:border-primary/30 transition-all group"
                   >
-                    open_in_new
-                  </span>
-                </a>
-              ))}
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold group-hover:text-primary transition-colors">
+                        {s.title}
+                      </span>
+                      {s.snippet && (
+                        <span className="mt-1 line-clamp-2 block text-[11px] leading-4 text-on-surface-variant">
+                          {s.snippet}
+                        </span>
+                      )}
+                      {typeof s.score === "number" && Number.isFinite(s.score) && (
+                        <span className="mt-1.5 inline-block text-[10px] font-mono text-secondary">
+                          Relevance: {Math.round(Math.max(0, Math.min(1, s.score)) * 100)}%
+                        </span>
+                      )}
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 text-on-surface-variant group-hover:text-primary transition-colors mt-0.5" />
+                  </a>
+                ))}
+            </div>
           </div>
-        </div>
+        )}
+
+      {/* High-Resolution Document Artifact Card */}
+      {hasPdf && (
+        <DocumentArtifactCard
+          title={docTitle}
+          content={msg.content}
+          isPdfOnly={isPdfOnly}
+          isDownloading={downloadingPdfMessageId === msg.id}
+          onDownload={() => onDownloadPdf(msg)}
+          downloadError={
+            pdfDownloadError?.messageId === msg.id
+              ? pdfDownloadError.message
+              : null
+          }
+        />
       )}
 
-      {/* Text / Markdown Content */}
-      {msg.metadata?.document_pdf_only === true ? (
-        <div className="flex w-full items-center gap-2 text-sm text-on-surface-variant">
-          <span aria-hidden="true" className="material-symbols-outlined text-primary">picture_as_pdf</span>
-          <span>{String(msg.metadata.document_title || "PDF document")}</span>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2.5 w-full text-sm text-on-surface leading-relaxed">
+      {/* Regular Markdown content if not PDF-only */}
+      {!isPdfOnly && (
+        <div className="flex flex-col gap-2.5 w-full text-on-surface leading-relaxed">
           <MarkdownRenderer content={msg.content} />
         </div>
       )}
 
       {/* Action Toolbar */}
       <div className="flex items-center flex-wrap gap-1 pt-1 text-on-surface-variant">
-        {msg.metadata?.document_pdf_only !== true && (
-          <>
-            <button
-          onClick={() => onCopy(msg.id, msg.content)}
-          className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
-          title="Copy response"
-        >
-          <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
-            {copiedMsgId === msg.id ? "check" : "content_copy"}
-          </span>
-          <span>{copiedMsgId === msg.id ? "Copied" : "Copy"}</span>
-        </button>
+        {!isPdfOnly && (
+          <button
+            onClick={() => onCopy(msg.id, msg.content)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-surface-container-high hover:text-on-surface transition-all text-xs cursor-pointer active:scale-95"
+            title="Copy response"
+          >
+            {copiedMsgId === msg.id ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-emerald-400 font-medium">Copied!</span>
+              </>
+            ) : (
+              <>
+                <FileCode className="w-3.5 h-3.5" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        )}
 
-            {canRetry && (
-              <button
+        {canRetry && (
+          <button
             disabled={isStreaming}
             onClick={() => {
               if (previousMessage?.role === "user") {
                 onSendMessage(previousMessage.content, msg.id);
               }
             }}
-            className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-surface-container hover:text-on-surface transition-colors text-xs font-label-sm cursor-pointer"
-            title="Regenerate"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-surface-container-high hover:text-on-surface transition-all text-xs cursor-pointer active:scale-95"
+            title="Regenerate response"
           >
-            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
-              refresh
-            </span>
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Retry</span>
           </button>
         )}
 
-        {isLast && (
+        {isLast && !isPdfOnly && (
           <>
             <button
               type="button"
@@ -319,10 +495,10 @@ const ChatMessageItem = memo(function ChatMessageItem({
                   "Continue your previous response from where it stopped. Avoid repeating content already given."
                 )
               }
-              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-surface-container-high hover:text-on-surface transition-all text-xs cursor-pointer active:scale-95 disabled:opacity-40"
               title="Continue this conversation"
             >
-              <span className="material-symbols-outlined text-[14px]">more_horiz</span>
+              <MoreHorizontal className="w-3.5 h-3.5" />
               <span>Continue</span>
             </button>
             {totalMessages > 1 && (
@@ -334,38 +510,12 @@ const ChatMessageItem = memo(function ChatMessageItem({
                     "Summarize the conversation so far with the main decisions, facts, and next steps."
                   )
                 }
-                className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-surface-container-high hover:text-on-surface transition-all text-xs cursor-pointer active:scale-95 disabled:opacity-40"
                 title="Summarize the recent conversation"
               >
-                <span className="material-symbols-outlined text-[14px]">summarize</span>
+                <FileText className="w-3.5 h-3.5" />
                 <span>Summarize</span>
               </button>
-            )}
-          </>
-            )}
-          </>
-        )}
-
-        {msg.metadata?.document_pdf === true && (
-          <>
-            <button
-              type="button"
-              disabled={downloadingPdfMessageId !== null}
-              onClick={() => void onDownloadPdf(msg)}
-              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-xs text-primary hover:bg-surface-container hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-40"
-              title="Download this document as a PDF"
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>
-                {downloadingPdfMessageId === msg.id
-                  ? "Preparing PDF..."
-                  : "Download PDF"}
-              </span>
-            </button>
-            {pdfDownloadError?.messageId === msg.id && (
-              <span role="alert" className="basis-full px-2 text-xs text-error">
-                {pdfDownloadError.message}
-              </span>
             )}
           </>
         )}
@@ -389,6 +539,12 @@ export default function ChatArea({
   models,
   selectedModel,
   onSelectModel,
+  webSearchEnabled = true,
+  onToggleWebSearch,
+  memoryEnabled = true,
+  onToggleMemory,
+  theme = "dark",
+  onToggleTheme,
   onSendMessage,
   onNewChat,
   isTemporaryChat,
@@ -403,19 +559,25 @@ export default function ChatArea({
   onStopStreaming,
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState("");
-  const [fileUploadMenuOpen, setFileUploadMenuOpen] = useState(false);
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [downloadingPdfMessageId, setDownloadingPdfMessageId] = useState<string | null>(null);
   const [pdfDownloadError, setPdfDownloadError] = useState<{
     messageId: string;
     message: string;
   } | null>(null);
+  const [imageAttachment, setImageAttachment] = useState<{
+    dataUrl: string;
+    name: string;
+  } | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+
   const conversationRiverRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const chatDraftsStorageKey = `ionx-chat-drafts:${accountId}`;
-
   const draftSaveTimeoutRef = useRef<number | null>(null);
 
   const persistDraft = useCallback(
@@ -449,6 +611,34 @@ export default function ChatArea({
     [currentChatId, persistDraft]
   );
 
+  const handleImageSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const supportedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!supportedTypes.includes(file.type)) {
+      setImageError("Choose a PNG, JPEG, or WebP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImageError("Images must be 5 MB or smaller.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        setImageError("Could not read the selected image.");
+        return;
+      }
+      setImageAttachment({ dataUrl: reader.result, name: file.name });
+      setImageError(null);
+    };
+    reader.onerror = () => {
+      setImageError("Could not read the selected image.");
+    };
+    reader.readAsDataURL(file);
+  };
+
   useEffect(() => {
     return () => {
       if (draftSaveTimeoutRef.current !== null) {
@@ -480,22 +670,6 @@ export default function ChatArea({
   }, [chatDraftsStorageKey, currentChatId]);
 
   useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest('[role="dialog"]')) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.altKey && event.shiftKey && event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        onNewChat();
-      } else if (event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        textareaRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, [onNewChat]);
-
-  useEffect(() => {
     const conversation = conversationRiverRef.current;
     if (!conversation || !shouldAutoScrollRef.current) return;
     const frame = window.requestAnimationFrame(() => {
@@ -514,12 +688,6 @@ export default function ChatArea({
     return () => window.cancelAnimationFrame(frame);
   }, [currentChatId]);
 
-  useEffect(() => {
-    if (!currentChatId && messages.length === 0) {
-      textareaRef.current?.focus();
-    }
-  }, [currentChatId, messages.length]);
-
   const handleConversationScroll = () => {
     const conversation = conversationRiverRef.current;
     if (!conversation) return;
@@ -533,22 +701,28 @@ export default function ChatArea({
       textareaRef.current.style.height = "auto";
       textareaRef.current.style.height = `${Math.min(
         textareaRef.current.scrollHeight,
-        180
+        200
       )}px`;
     }
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputText.trim() || isStreaming) return;
+    if ((!inputText.trim() && !imageAttachment) || isStreaming) return;
     shouldAutoScrollRef.current = true;
-    onSendMessage(inputText.trim());
+    onSendMessage(
+      inputText.trim() || "Please analyze this image.",
+      undefined,
+      imageAttachment || undefined
+    );
     if (draftSaveTimeoutRef.current !== null) {
       window.clearTimeout(draftSaveTimeoutRef.current);
       draftSaveTimeoutRef.current = null;
     }
     persistDraft("", currentChatId);
     setInputText("");
+    setImageAttachment(null);
+    setImageError(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -573,7 +747,7 @@ export default function ChatArea({
       const title =
         typeof message.metadata?.document_title === "string"
           ? message.metadata.document_title
-          : message.content.match(/^#\s+(.+)$/m)?.[1]?.trim() || "Chat document";
+          : message.content.match(/^#\s+(.+)$/m)?.[1]?.trim() || "Document";
       setDownloadingPdfMessageId(message.id);
       setPdfDownloadError(null);
       try {
@@ -582,7 +756,8 @@ export default function ChatArea({
         console.error("Could not download chat PDF:", error);
         setPdfDownloadError({
           messageId: message.id,
-          message: error instanceof Error ? error.message : "Could not generate the PDF.",
+          message:
+            error instanceof Error ? error.message : "Could not generate the PDF.",
         });
       } finally {
         setDownloadingPdfMessageId(null);
@@ -603,101 +778,213 @@ export default function ChatArea({
 
   return (
     <div
-      className={`ionx-workspace-container min-h-screen flex flex-col w-full pl-0 ${isSidebarOpen ? "lg:pl-64" : "lg:pl-0"}`}
+      className={`min-h-screen flex flex-col w-full pl-0 transition-all duration-300 ${
+        isSidebarOpen ? "lg:pl-64" : "lg:pl-0"
+      }`}
     >
-      {/* Top Header - Clean & Minimal, all clutter removed */}
-      <header className={`fixed top-0 right-0 h-14 bg-surface-container-lowest z-40 ${isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"}`}>
-        <div className="h-14 w-full px-space-md flex items-center justify-between">
-          <div className="flex items-center gap-2 min-w-0">
+      {/* Top Floating Glass Header */}
+      <header
+        className={`fixed top-0 right-0 h-14 backdrop-blur-xl z-40 transition-all duration-300 border-b border-outline ${
+          isSidebarOpen ? "left-0 lg:left-64" : "left-0 lg:left-0"
+        }`}
+      >
+        <div className="h-14 w-full px-4 sm:px-6 flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0">
             {!isSidebarOpen && (
               <button
                 onClick={onToggleDesktopSidebar}
                 aria-label="Expand sidebar"
-                className="hidden lg:flex p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                className="hidden lg:flex p-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all cursor-pointer"
                 title="Expand sidebar"
               >
-                <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">
-                  dock_to_right
-                </span>
+                <PanelLeftOpen className="w-4 h-4" />
               </button>
             )}
-            {/* Mobile hamburger menu */}
+
             <button
               onClick={onOpenMobileSidebar}
-              className="lg:hidden p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              className="lg:hidden p-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all cursor-pointer"
               title="Open sidebar"
             >
-              <span className="material-symbols-outlined !text-white bg-transparent text-[18px]">menu</span>
+              <Menu className="w-4 h-4" />
             </button>
+
             {isTemporaryChat ? (
-              <span className="truncate text-xs font-medium text-on-surface-variant">
-                Temporary chat
-              </span>
+              <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-400 text-xs font-medium">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>Temporary Chat</span>
+              </div>
             ) : currentChatId ? (
-              <span className="truncate text-xs font-medium text-on-surface-variant">
+              <span className="truncate text-xs sm:text-sm font-semibold text-on-surface">
                 {currentChatTitle}
               </span>
-            ) : null}
+            ) : (
+              <span className="text-xs sm:text-sm font-semibold text-on-surface">
+                New Conversation
+              </span>
+            )}
           </div>
-          {isTemporaryChat ? (
-            <div className="flex items-center gap-2">
-              {temporaryChatSaveError && (
-                <span role="alert" className="max-w-56 text-[10px] text-error">
-                  {temporaryChatSaveError}
-                </span>
-              )}
+
+          <div className="flex items-center gap-2">
+            {isTemporaryChat && (
+              <div className="flex items-center gap-2">
+                {temporaryChatSaveError && (
+                  <span role="alert" className="max-w-48 text-[11px] text-rose-400 truncate">
+                    {temporaryChatSaveError}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onSaveTemporaryChat}
+                  disabled={
+                    isSavingTemporaryChat ||
+                    isStreaming ||
+                    !messages.some((message) => message.role === "user")
+                  }
+                  className="rounded-xl border border-outline bg-surface-container px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container-high disabled:opacity-40 transition-all cursor-pointer"
+                >
+                  {isSavingTemporaryChat ? "Saving..." : "Save chat"}
+                </button>
+              </div>
+            )}
+
+            {/* Direct Theme Switcher Button */}
+            {onToggleTheme && (
               <button
                 type="button"
-                onClick={onSaveTemporaryChat}
-                disabled={
-                  isSavingTemporaryChat ||
-                  isStreaming ||
-                  !messages.some((message) => message.role === "user")
-                }
-                className="rounded-md border border-white/10 bg-surface-container px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={onToggleTheme}
+                aria-label="Toggle theme"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-outline bg-surface-container/60 hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-all"
+                title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
               >
-                {isSavingTemporaryChat ? "Saving..." : "Save chat"}
+                {theme === "dark" ? (
+                  <Sun className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Moon className="w-4 h-4 text-indigo-400" />
+                )}
               </button>
-            </div>
-          ) : null}
+            )}
+
+            <button
+              onClick={onNewChat}
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-outline bg-surface-container/60 hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-all"
+              title="New Conversation"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="w-full pt-14 flex-1 bg-surface-container-lowest ionx-main">
+      <main className="w-full pt-14 flex-1 relative flex flex-col justify-between">
         {/* Conversation River Scroll Area */}
         <div
           ref={conversationRiverRef}
           onScroll={handleConversationScroll}
-          className="w-full max-w-4xl mx-auto px-space-md pt-0 flex flex-col gap-5 conversation-river"
+          className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-44 flex flex-col gap-6 overflow-y-auto"
         >
           {hasOlderMessages && (
             <button
               type="button"
               onClick={onLoadOlderMessages}
               disabled={loadingOlderMessages}
-              className="self-center rounded-md border border-white/10 bg-surface-container px-3 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container-high disabled:opacity-50"
+              className="self-center rounded-full border border-outline bg-surface-container/80 px-4 py-1.5 text-xs font-medium text-on-surface-variant hover:bg-surface-container-high disabled:opacity-50 transition-all cursor-pointer"
             >
-              {loadingOlderMessages ? "Loading older messages..." : "Load older messages"}
+              {loadingOlderMessages ? "Loading older messages..." : "Load older history"}
             </button>
           )}
+
+          {/* Empty State Hero - Command Deck */}
           {messages.length === 0 && !isStreaming ? (
-            <div className="flex min-h-[min(55vh,32rem)] flex-col items-center justify-center gap-3 text-center">
-              <Image
-                alt="Ionx Logo"
-                className="h-10 w-10 rounded-xl object-contain opacity-90"
-                src="/icons/Ionx.png"
-                width={40}
-                height={40}
-                priority
-              />
-              <div className="space-y-1">
-                <h1 className="text-lg font-semibold text-on-surface">What can I help with?</h1>
-                <p className="text-sm text-on-surface-variant">
-                  {isTemporaryChat
-                    ? "This chat is temporary and will not be saved unless you choose Save chat."
-                    : "Start a new conversation or choose one from your chat history."}
-                </p>
+            <div className="flex min-h-[min(65vh,36rem)] flex-col items-center justify-center text-center animate-fade-in px-4">
+              <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-indigo-500/20 via-primary/20 to-emerald-500/20 ring-1 ring-white/10 shadow-2xl animate-pulse-glow">
+                <Image
+                  alt="Ionx Logo"
+                  className="h-9 w-9 object-contain"
+                  src="/icons/Ionx.png"
+                  width={36}
+                  height={36}
+                  priority
+                />
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface mb-2">
+                What will we build today?
+              </h1>
+              <p className="max-w-md text-xs sm:text-sm text-on-surface-variant mb-8 leading-relaxed">
+                Supercharged with Groq reasoning, live Tavily web intelligence, and vector PDF document authoring.
+              </p>
+
+              {/* Quick Suggestion Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl text-left">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInputText("Generate a comprehensive analysis of Mobile Legends 2026 esports, revenue, and player trends with graphs, charts, tables, and export as PDF.");
+                    textareaRef.current?.focus();
+                  }}
+                  className="group interactive-card p-3.5 rounded-2xl border border-outline bg-surface-container/60 hover:bg-surface-container hover:border-primary/40 transition-all text-xs cursor-pointer shadow-sm"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-primary mb-1">
+                    <BarChart3 className="w-4 h-4 text-indigo-400 group-hover:scale-110 transition-transform" />
+                    <span>In-Depth PDF Report</span>
+                  </div>
+                  <span className="text-on-surface-variant/90 line-clamp-2">
+                    Generate an analysis with tables, SVG charts & export to PDF.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInputText("Architect a scalable real-time backend with WebSocket pub/sub, PostgreSQL schema, and performance caching:");
+                    textareaRef.current?.focus();
+                  }}
+                  className="group interactive-card p-3.5 rounded-2xl border border-outline bg-surface-container/60 hover:bg-surface-container hover:border-emerald-500/40 transition-all text-xs cursor-pointer shadow-sm"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-emerald-400 mb-1">
+                    <Zap className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+                    <span>System Architecture</span>
+                  </div>
+                  <span className="text-on-surface-variant/90 line-clamp-2">
+                    Design robust database schemas and modular code structures.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInputText("Perform a deep live web search on the latest benchmarks and news for Groq and Llama reasoning models:");
+                    textareaRef.current?.focus();
+                  }}
+                  className="group interactive-card p-3.5 rounded-2xl border border-outline bg-surface-container/60 hover:bg-surface-container hover:border-amber-400/40 transition-all text-xs cursor-pointer shadow-sm"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-amber-400 mb-1">
+                    <Globe className="w-4 h-4 text-amber-400 group-hover:scale-110 transition-transform" />
+                    <span>Live Web Research</span>
+                  </div>
+                  <span className="text-on-surface-variant/90 line-clamp-2">
+                    Retrieve live citations, data sources, and web images.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInputText("Synthesize the key metrics into an executive comparison matrix with bullet takeaways:");
+                    textareaRef.current?.focus();
+                  }}
+                  className="group interactive-card p-3.5 rounded-2xl border border-outline bg-surface-container/60 hover:bg-surface-container hover:border-purple-400/40 transition-all text-xs cursor-pointer shadow-sm"
+                >
+                  <div className="flex items-center gap-2 font-semibold text-purple-400 mb-1">
+                    <FileText className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
+                    <span>Executive Summary</span>
+                  </div>
+                  <span className="text-on-surface-variant/90 line-clamp-2">
+                    Turn complex data into structured matrices and decision points.
+                  </span>
+                </button>
               </div>
             </div>
           ) : (
@@ -724,51 +1011,36 @@ export default function ChatArea({
 
           {/* Active Streaming Card */}
           {isStreaming && (
-            <div className="chat-stream-shell flex flex-col items-start w-full gap-3">
-              {streamStatus.stage !== "pdf_generating" && (
-                <>
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2">
-                      <Image
-                        alt="Ionx Logo"
-                        className="w-5 h-5 rounded-md shadow-sm shrink-0 object-contain"
-                        src="/icons/Ionx.png"
-                        width={20}
-                        height={20}
-                      />
-                      <span className="text-xs font-semibold text-on-surface tracking-tight">
-                        Ionx
-                      </span>
-                    </div>
-                    <span className="font-label-mono text-[10px] text-secondary tracking-wide bg-surface-container/60 border border-white/5 px-2 py-0.5 rounded-md">
-                      Streaming tokens...
-                    </span>
+            <div className="chat-stream-shell flex flex-col items-start w-full gap-3 rounded-2xl p-4.5 animate-fade-in shadow-xl">
+              <div className="flex items-center justify-between w-full">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-tr from-indigo-500/25 to-emerald-500/20 ring-1 ring-white/10">
+                    <Image
+                      alt="Ionx Logo"
+                      className="w-4 h-4 object-contain"
+                      src="/icons/Ionx.png"
+                      width={16}
+                      height={16}
+                    />
                   </div>
-
-                  <div className="w-full bg-surface-container-low/70 border border-white/5 p-2 rounded-lg">
-                    <div className="flex items-center gap-2 text-xs text-on-surface px-1">
-                      <span className="material-symbols-outlined !text-white bg-transparent text-[15px]">
-                        psychology
-                      </span>
-                      <span className="font-medium">Live status</span>
-                      <span className="font-label-mono text-[10px] text-outline bg-surface-container px-2 py-0.2 rounded-md">
-                        {streamStatus.detail || "Generating..."}
-                      </span>
-                    </div>
+                  <span className="text-xs font-bold text-on-surface">Ionx</span>
+                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-primary/10 border border-primary/20 text-[11px] font-mono text-primary">
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary animate-ping" />
+                    <span>{streamStatus.detail || "Synthesizing reasoning..."}</span>
                   </div>
-                </>
-              )}
+                </div>
+              </div>
 
               {/* Streaming Content */}
-              {streamStatus.stage !== "pdf_generating" && currentStreamSources.length > 0 && (
-                <div className="flex flex-wrap gap-2 w-full">
+              {currentStreamSources.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 w-full">
                   {currentStreamSources.map((source) => (
                     <a
                       key={source.url}
                       href={source.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="max-w-full truncate rounded-md border border-white/10 bg-surface-container px-2 py-1 text-xs text-secondary hover:bg-surface-container-high"
+                      className="max-w-full truncate rounded-lg border border-outline bg-surface-container px-2.5 py-1 text-[11px] text-secondary hover:bg-surface-container-high transition-all"
                     >
                       {source.title}
                     </a>
@@ -776,177 +1048,253 @@ export default function ChatArea({
                 </div>
               )}
 
-              {streamStatus.stage === "pdf_generating" ? (
-                <div className="flex items-center gap-2 text-sm text-on-surface-variant">
-                  <span aria-hidden="true" className="material-symbols-outlined text-primary">picture_as_pdf</span>
-                  <span>Preparing your PDF...</span>
-                </div>
-              ) : (
-                <div className="w-full text-sm text-on-surface leading-relaxed">
+              <div className="w-full text-[14.5px] text-on-surface leading-relaxed">
                 {currentStreamContent ? (
                   <div className="whitespace-pre-wrap break-words">
                     {currentStreamContent}
-                    <span className="ml-0.5 inline-block h-4 w-px bg-primary align-middle" />
+                    <span className="stream-cursor" />
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-outline py-2">
-                    <span className="w-2 h-2 rounded-full bg-primary" />
-                    <span>Ionx is synthesizing reasoning...</span>
+                  <div className="flex items-center gap-2 text-xs text-on-surface-variant py-2">
+                    <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                    <span>Ionx is processing your request...</span>
                   </div>
                 )}
-                </div>
-              )}
+              </div>
             </div>
           )}
-
         </div>
 
-        {/* Floating Fixed Console Dock Container */}
-        <div className={`fixed bottom-0 left-0 right-0 z-40 px-space-md pb-space-lg pointer-events-none flex flex-col items-center dock-container ${isSidebarOpen ? "lg:left-64" : "lg:left-0"}`}>
-          <div className="w-full max-w-3xl pointer-events-auto flex flex-col gap-1">
-            {/* Compact prompt box - keeps the app's square-rounded style */}
+        {/* Floating Command Dock (Chat Input Island) */}
+        <div className="fixed bottom-0 right-0 z-30 transition-all duration-300 pointer-events-none p-4 sm:p-6 flex flex-col items-center justify-end" style={{ left: isSidebarOpen ? "16rem" : "0" }}>
+          <div className="w-full max-w-3xl pointer-events-auto">
+            {/* Image Preview Pill */}
+            {imageAttachment && (
+              <div className="mb-2 flex items-center justify-between rounded-xl border border-outline bg-surface-container-high/90 p-2 shadow-lg backdrop-blur-md animate-fade-in max-w-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Image
+                    src={imageAttachment.dataUrl}
+                    alt={imageAttachment.name}
+                    width={36}
+                    height={36}
+                    unoptimized
+                    className="h-9 w-9 rounded-lg object-cover ring-1 ring-white/10"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-medium text-on-surface">
+                      {imageAttachment.name}
+                    </p>
+                    <span className="text-[10px] text-on-surface-variant">Image attached</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setImageAttachment(null)}
+                  className="p-1 rounded-lg hover:bg-white/10 text-on-surface-variant hover:text-on-surface cursor-pointer"
+                  title="Remove image"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {imageError && (
+              <div className="mb-2 rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-1.5 text-xs text-rose-400">
+                {imageError}
+              </div>
+            )}
+
+            {/* Main Elevated Input Dock Form */}
             <form
               onSubmit={handleSubmit}
-              className="dock-form w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-white/30 focus-within:ring-1 focus-within:ring-white/10"
-              style={{ borderRadius: "14px" }}
+              className="dock-form w-full rounded-2xl p-2.5 sm:p-3 flex flex-col gap-2 relative shadow-2xl backdrop-blur-2xl"
             >
-              {fileUploadMenuOpen && (
-                <div className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-lg border border-white/10 bg-surface-container-high p-3 shadow-2xl">
-                  <button
-                    type="button"
-                    disabled
-                    className="flex w-full cursor-not-allowed items-center gap-3 rounded-md px-2 py-2 text-left opacity-60"
-                    title="File uploads are not available yet."
-                  >
-                    <span className="material-symbols-outlined text-[18px]">attach_file</span>
-                    <span>
-                      <span className="block text-xs font-medium">File upload</span>
-                      <span className="block text-[10px] text-outline">Coming soon</span>
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {modelDropdownOpen && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Close model selection"
-                    className="fixed inset-0 z-40 cursor-default"
-                    onClick={() => setModelDropdownOpen(false)}
-                  />
-                  <div className="absolute bottom-full right-0 z-50 mb-2 max-h-[min(24rem,75vh)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-white/10 bg-surface-container-high/95 p-1 shadow-2xl backdrop-blur-xl">
-                    {models.map((model) => (
-                      <button
-                        key={model.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectModel(model.id);
-                          setModelDropdownOpen(false);
-                        }}
-                        className={`flex w-full items-start justify-between gap-2 rounded-md px-3 py-2 text-left transition-colors ${
-                          selectedModel === model.id
-                            ? "bg-white/10 text-on-surface"
-                            : "text-on-surface hover:bg-surface-bright"
-                        }`}
-                      >
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-2">
-                            <span className="truncate text-xs font-semibold">
-                              {getModelDisplayName(model)}
-                            </span>
-                          </span>
-                          <span className="mt-0.5 block truncate text-[10px] text-on-surface/70">
-                            {model.description}
-                          </span>
-                        </span>
-                        {selectedModel === model.id && (
-                          <span className="material-symbols-outlined !text-white bg-transparent mt-0.5 shrink-0 text-[15px]">
-                            check
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              <button
-                type="button"
-                aria-label={fileUploadMenuOpen ? "Close file upload menu" : "Open file upload menu"}
-                aria-expanded={fileUploadMenuOpen}
-                onClick={() => {
-                  setFileUploadMenuOpen((open) => !open);
-                  setModelDropdownOpen(false);
-                }}
-                className={`chat-ghost-button flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md transition-colors ${
-                  fileUploadMenuOpen
-                    ? "bg-white/10 text-on-surface"
-                    : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                }`}
-                title="File upload (coming soon)"
-              >
-                <LocalIcon
-                  icon={fileUploadMenuOpen ? "x" : "plus"}
-                  className="h-4 w-4"
-                />
-              </button>
-
+              {/* Textarea */}
               <textarea
                 ref={textareaRef}
-                rows={1}
                 value={inputText}
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask anything or synthesize code..."
-                aria-keyshortcuts="Enter Shift+Enter Control+K Meta+K Control+Alt+Shift+N Meta+Alt+Shift+N"
-                title="Enter to send · Shift+Enter for a new line · Ctrl/Cmd+K to focus · Ctrl/Cmd+Alt+Shift+N for new chat"
-                className="min-h-[30px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-sm text-on-surface placeholder:text-outline focus:outline-none max-h-36"
+                placeholder="Ask Ionx anything, request deep research, or create a styled PDF..."
+                rows={1}
+                className="w-full bg-transparent px-2 text-[14px] sm:text-[15px] leading-relaxed text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none resize-none max-h-48 overflow-y-auto"
               />
 
-              <button
-                type="button"
-                aria-label={`Select model, currently ${getModelDisplayName(activeModelObj)}`}
-                aria-expanded={modelDropdownOpen}
-                onClick={() => {
-                  setModelDropdownOpen((open) => !open);
-                  setFileUploadMenuOpen(false);
-                }}
-                className="model-picker-button flex h-[30px] max-w-[8rem] shrink-0 items-center gap-1.5 rounded-md bg-surface-container-high px-2 text-on-surface-variant hover:bg-surface-bright hover:text-on-surface sm:max-w-[10rem]"
-                title={`Model: ${getModelDisplayName(activeModelObj)}`}
-              >
-                <span className="truncate text-xs font-medium text-on-surface">
-                  {getModelDisplayName(activeModelObj)}
-                </span>
-                <span className="material-symbols-outlined shrink-0 text-[15px]">
-                  {modelDropdownOpen ? "expand_less" : "expand_more"}
-                </span>
-              </button>
+              {/* Dock Control Bar */}
+              <div className="flex items-center justify-between pt-1 border-t border-outline/40">
+                {/* Left tools: Image attach, Web Search, Memory, Templates */}
+                <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+                  {/* File attach button */}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={handleImageSelection}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex h-8 w-8 items-center justify-center rounded-xl hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all cursor-pointer"
+                    title="Attach image (PNG, JPEG, WebP)"
+                  >
+                    <Paperclip className="w-4 h-4" />
+                  </button>
 
-              {isStreaming ? (
-                <button
-                  type="button"
-                  onClick={onStopStreaming}
-                  className="chat-submit-button flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15"
-                  title="Stop generation"
-                >
-                  <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">
-                    stop
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!inputText.trim()}
-                  className="chat-submit-button flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
-                  title="Send message"
-                >
-                  <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">
-                    arrow_upward
-                  </span>
-                </button>
-              )}
+                  {/* Web Search Toggle Pill */}
+                  {onToggleWebSearch && (
+                    <button
+                      type="button"
+                      onClick={onToggleWebSearch}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        webSearchEnabled
+                          ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-sm shadow-emerald-500/10"
+                          : "bg-surface-container-high/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+                      }`}
+                      title={webSearchEnabled ? "Live Web Search Active" : "Web Search Disabled"}
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Web Search</span>
+                    </button>
+                  )}
+
+                  {/* Memory Toggle Pill */}
+                  {onToggleMemory && (
+                    <button
+                      type="button"
+                      onClick={onToggleMemory}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        memoryEnabled
+                          ? "bg-purple-500/15 text-purple-400 border border-purple-500/30 shadow-sm shadow-purple-500/10"
+                          : "bg-surface-container-high/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+                      }`}
+                      title={memoryEnabled ? "Cross-chat Memory Active" : "Memory Disabled"}
+                    >
+                      <Brain className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Memory</span>
+                    </button>
+                  )}
+
+                  {/* Prompt Templates Menu */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setTemplatesOpen(!templatesOpen)}
+                      className={`flex items-center gap-1 px-2 py-1 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                        templatesOpen
+                          ? "bg-primary/20 text-primary border border-primary/30"
+                          : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+                      }`}
+                      title="Prompt suggestions"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                      <span className="hidden md:inline">Prompts</span>
+                    </button>
+
+                    {templatesOpen && (
+                      <div className="absolute bottom-full left-0 mb-2 w-72 rounded-2xl border border-outline bg-surface-container-highest/95 p-2 shadow-2xl backdrop-blur-2xl z-50 animate-fade-in text-xs">
+                        <div className="px-2 py-1.5 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant/70 border-b border-outline mb-1">
+                          Quick Prompt Templates
+                        </div>
+                        <div className="space-y-1">
+                          {PROMPT_TEMPLATES.map((tmpl) => (
+                            <button
+                              key={tmpl.name}
+                              type="button"
+                              onClick={() => {
+                                setDraftText(tmpl.prompt + " ");
+                                setTemplatesOpen(false);
+                                textareaRef.current?.focus();
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-white/10 text-on-surface hover:text-primary transition-all cursor-pointer font-medium"
+                            >
+                              {tmpl.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right tools: Model Selector + Send/Stop Button */}
+                <div className="flex items-center gap-2">
+                  {/* Model Selector Popover */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setModelDropdownOpen(!modelDropdownOpen)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-surface-container-high/60 hover:bg-surface-container-high border border-outline text-xs font-medium text-on-surface transition-all cursor-pointer"
+                      title={`Model: ${getModelDisplayName(activeModelObj)}`}
+                    >
+                      <Cpu className="w-3.5 h-3.5 text-primary" />
+                      <span className="max-w-[7rem] sm:max-w-[10rem] truncate font-semibold">
+                        {getModelDisplayName(activeModelObj)}
+                      </span>
+                      <ChevronDown className="w-3 h-3 text-on-surface-variant" />
+                    </button>
+
+                    {modelDropdownOpen && (
+                      <div className="absolute bottom-full right-0 mb-2 w-64 rounded-2xl border border-outline bg-surface-container-highest/95 p-2 shadow-2xl backdrop-blur-2xl z-50 animate-fade-in text-xs">
+                        <div className="px-2 py-1.5 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant/70 border-b border-outline mb-1">
+                          Select AI Engine
+                        </div>
+                        <div className="space-y-1">
+                          {models.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                onSelectModel(m.id);
+                                setModelDropdownOpen(false);
+                              }}
+                              className={`w-full text-left p-2 rounded-xl transition-all flex items-center justify-between cursor-pointer ${
+                                selectedModel === m.id
+                                  ? "bg-primary/15 text-primary font-bold border border-primary/30"
+                                  : "hover:bg-white/10 text-on-surface"
+                              }`}
+                            >
+                              <div>
+                                <p className="font-semibold">{getModelDisplayName(m)}</p>
+                                <p className="text-[10px] text-on-surface-variant">{m.description}</p>
+                              </div>
+                              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface-container border border-outline">
+                                {m.speed}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Send or Stop Button */}
+                  {isStreaming ? (
+                    <button
+                      type="button"
+                      onClick={onStopStreaming}
+                      className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500 hover:bg-rose-400 text-white shadow-md shadow-rose-500/25 transition-all cursor-pointer active:scale-95"
+                      title="Stop generation"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!inputText.trim() && !imageAttachment}
+                      className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 via-primary to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white shadow-md shadow-indigo-500/25 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer active:scale-95"
+                      title="Send message"
+                    >
+                      <ArrowUp className="w-4 h-4 stroke-[2.5]" />
+                    </button>
+                  )}
+                </div>
+              </div>
             </form>
+
+            <p className="text-center text-[11px] text-on-surface-variant/60 mt-2 font-mono">
+              Ionx AI Workspace • Groq LPU Powered
+            </p>
           </div>
         </div>
       </main>

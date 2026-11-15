@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { usePathname, useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import ChatArea from "@/components/ChatArea";
 import SettingsModal from "@/components/SettingsModal";
@@ -257,6 +258,7 @@ export default function Home() {
         if (active && (storedTheme === "light" || storedTheme === "dark")) {
           setTheme(storedTheme);
           document.documentElement.classList.toggle("theme-light", storedTheme === "light");
+          document.documentElement.classList.toggle("dark", storedTheme === "dark");
         }
         const storedWebSearch = localStorage.getItem(
           `ionx-feature-web-search-${authUserId}`
@@ -422,6 +424,7 @@ export default function Home() {
     try {
       localStorage.setItem("ionx-theme", nextTheme);
       document.documentElement.classList.toggle("theme-light", nextTheme === "light");
+      document.documentElement.classList.toggle("dark", nextTheme === "dark");
       setTheme(nextTheme);
       return true;
     } catch (error) {
@@ -1012,9 +1015,7 @@ export default function Home() {
   if (authLoading || !authUser) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-surface-container-lowest text-sm text-on-surface-variant">
-        <span className="material-symbols-outlined mr-2 animate-spin text-primary">
-          progress_activity
-        </span>
+        <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-primary" />
         Checking your account...
       </main>
     );
@@ -1040,6 +1041,8 @@ export default function Home() {
         isOpenDesktop={desktopSidebarOpen}
         onCloseMobile={handleCloseMobileSidebar}
         onToggleDesktop={handleToggleDesktopSidebar}
+        theme={theme}
+        onToggleTheme={() => handleThemeChange(theme === "dark" ? "light" : "dark")}
       />
 
       {/* Main Chat Workspace from Design.html */}
@@ -1071,6 +1074,12 @@ export default function Home() {
         currentStreamContent={currentStreamContent}
         currentStreamSources={currentStreamSources}
         onStopStreaming={handleStopStreaming}
+        webSearchEnabled={enableWebSearch}
+        onToggleWebSearch={() => handleFeatureToggle("web-search", !enableWebSearch)}
+        memoryEnabled={enableMemory}
+        onToggleMemory={() => handleFeatureToggle("memory", !enableMemory)}
+        theme={theme}
+        onToggleTheme={() => handleThemeChange(theme === "dark" ? "light" : "dark")}
       />
 
       {/* Settings & Intelligence Hub Modal from Design.html */}

@@ -2,6 +2,22 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import {
+  X,
+  Sliders,
+  User,
+  Shield,
+  Palette,
+  Database,
+  Cpu,
+  Moon,
+  Sun,
+  Check,
+  RefreshCw,
+  ExternalLink,
+  Copy,
+  LogOut,
+} from "lucide-react";
 import { AccountProfile, AppTheme } from "@/types";
 import { fetchSupabaseStatus } from "@/lib/api";
 
@@ -205,11 +221,9 @@ export default function SettingsModal({
             type="button"
             aria-label="Close settings"
             onClick={onClose}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
-              close
-            </span>
+            <X className="h-5 w-5" />
           </button>
         </header>
 
@@ -232,9 +246,7 @@ export default function SettingsModal({
                     : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                  tune
-                </span>
+                <Sliders className="h-4 w-4" />
                 <span>Overview</span>
               </button>
             </div>
@@ -252,9 +264,7 @@ export default function SettingsModal({
                     : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                  account_circle
-                </span>
+                <User className="h-4 w-4" />
                 <span>Profile</span>
               </button>
               <button
@@ -267,9 +277,7 @@ export default function SettingsModal({
                     : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                  manage_accounts
-                </span>
+                <Shield className="h-4 w-4" />
                 <span>Account</span>
               </button>
             </div>
@@ -287,9 +295,7 @@ export default function SettingsModal({
                     : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                  contrast
-                </span>
+                <Palette className="h-4 w-4" />
                 <span>Appearance</span>
               </button>
             </div>
@@ -304,9 +310,7 @@ export default function SettingsModal({
                     : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-                  database
-                </span>
+                <Database className="h-4 w-4" />
                 <span className="flex-1">Database</span>
                 <span
                   aria-label={supabaseReady ? "Connected" : "Not connected"}
@@ -330,9 +334,9 @@ export default function SettingsModal({
 
                 <div className="rounded-xl border border-white/10 bg-surface-container p-5">
                   <div className="flex items-start gap-4">
-                    <span className="material-symbols-outlined flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      smart_toy
-                    </span>
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Cpu className="h-5 w-5" />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
                         Active model
@@ -672,27 +676,27 @@ export default function SettingsModal({
                               : "Could not save the theme preference in this browser."
                           )
                         }
-                        className={`flex items-center gap-3 rounded-xl border p-4 text-left capitalize ${
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left capitalize transition-all duration-200 ${
                           theme === option
-                            ? "border-primary bg-primary/10 text-on-surface"
+                            ? "border-primary bg-primary/10 text-on-surface shadow-sm"
                             : "border-white/10 bg-surface-container text-on-surface-variant hover:border-white/20"
                         }`}
                       >
-                        <span className="material-symbols-outlined text-xl">
-                          {option === "dark" ? "dark_mode" : "light_mode"}
-                        </span>
+                        {option === "dark" ? (
+                          <Moon className="h-5 w-5 shrink-0 text-primary" />
+                        ) : (
+                          <Sun className="h-5 w-5 shrink-0 text-amber-500" />
+                        )}
                         <span>
                           <span className="block text-sm font-medium">{option} mode</span>
                           <span className="mt-0.5 block text-xs text-outline">
                             {option === "dark"
-                              ? "A darker workspace"
-                              : "A brighter workspace"}
+                              ? "Obsidian Luxe (Low Eye Strain)"
+                              : "Crystal Slate (Crisp Contrast)"}
                           </span>
                         </span>
                         {theme === option && (
-                          <span className="material-symbols-outlined ml-auto text-primary">
-                            check_circle
-                          </span>
+                          <Check className="ml-auto h-5 w-5 text-primary" />
                         )}
                       </button>
                     ))}
@@ -741,7 +745,7 @@ export default function SettingsModal({
                     </h4>
                     <p className="mt-1 text-xs leading-5 text-on-surface-variant">
                       {supabaseReady
-                        ? "                        Chats, messages, and enabled cross-chat context synchronize to cloud PostgreSQL."
+                        ? "Chats, messages, and enabled cross-chat context synchronize to cloud PostgreSQL."
                         : "App is currently utilizing local storage fallback. Execute Supabase.sql to activate cloud persistence."}
                     </p>
                   </div>
@@ -750,11 +754,9 @@ export default function SettingsModal({
                   type="button"
                   onClick={handleCheckSupabase}
                   disabled={checkingSupabase}
-                  className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-surface-container px-3 py-2 text-sm text-on-surface hover:bg-surface-container-high disabled:cursor-wait disabled:opacity-60"
+                  className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-surface-container px-3 py-2 text-sm text-on-surface hover:bg-surface-container-high transition-colors disabled:cursor-wait disabled:opacity-60"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
-                    refresh
-                  </span>
+                  <RefreshCw className={`h-4 w-4 ${checkingSupabase ? "animate-spin" : ""}`} />
                   <span>{checkingSupabase ? "Checking..." : "Verify"}</span>
                 </button>
               </div>
@@ -776,12 +778,10 @@ export default function SettingsModal({
                       href="https://supabase.com/dashboard/project/laiggaadvvyryzutyton/sql"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-primary hover:underline"
+                      className="inline-flex items-center gap-1.5 text-primary hover:underline"
                     >
                       <span>Open Dashboard</span>
-                      <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
-                        open_in_new
-                      </span>
+                      <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </div>
                   <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -789,11 +789,13 @@ export default function SettingsModal({
                     <button
                       type="button"
                       onClick={handleCopySchemaPath}
-                      className="flex w-fit cursor-pointer items-center gap-2 rounded-lg bg-surface-container-high px-3 py-2 text-xs text-on-surface hover:bg-surface-container-highest"
+                      className="flex w-fit cursor-pointer items-center gap-2 rounded-lg bg-surface-container-high px-3 py-2 text-xs text-on-surface hover:bg-surface-container-highest transition-colors"
                     >
-                      <span aria-hidden="true" className="material-symbols-outlined text-[15px]">
-                        {copiedSchema ? "check" : "content_copy"}
-                      </span>
+                      {copiedSchema ? (
+                        <Check className="h-3.5 w-3.5 text-secondary" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
                       <span>{copiedSchema ? "Copied 'Supabase.sql'" : "Supabase.sql"}</span>
                     </button>
                   </div>
@@ -818,9 +820,7 @@ export default function SettingsModal({
             onClick={onSignOut}
             className="flex cursor-pointer items-center justify-center gap-2 self-start rounded-lg border border-error/30 px-3 py-2 text-sm font-medium text-error transition-colors hover:bg-error/10 sm:self-auto"
           >
-            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
-              logout
-            </span>
+            <LogOut className="h-4 w-4" />
             Sign out
           </button>
         </footer>

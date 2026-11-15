@@ -3,6 +3,7 @@
 import React, { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Check, Copy, ExternalLink, Terminal } from "lucide-react";
 
 interface CodeBlockProps {
   language: string;
@@ -10,21 +11,18 @@ interface CodeBlockProps {
 }
 
 function highlightSyntax(code: string): React.ReactNode {
-  // Simple, clean tokenizer for prominent languages matching Design.html colors
   const lines = code.split("\n");
 
   return lines.map((line, lineIdx) => {
-    // If it's a comment
     const trimmed = line.trim();
     if (trimmed.startsWith("#") || trimmed.startsWith("//") || trimmed.startsWith("--")) {
       return (
         <div key={lineIdx}>
-          <span className="text-tertiary">{line}</span>
+          <span className="text-slate-500 italic">{line}</span>
         </div>
       );
     }
 
-    // Line tokenization for keywords and identifiers
     const words = line.split(/(\s+|[(),.:;={}\[\]'"])/);
     const keywords = new Set([
       "import", "from", "as", "class", "def", "async", "await", "return", "if",
@@ -36,21 +34,21 @@ function highlightSyntax(code: string): React.ReactNode {
     const renderedWords = words.map((w, wIdx) => {
       if (keywords.has(w)) {
         return (
-          <span key={wIdx} className="text-outline">
+          <span key={wIdx} className="text-indigo-400 dark:text-indigo-300 font-medium">
             {w}
           </span>
         );
       }
       if (w.startsWith("@")) {
         return (
-          <span key={wIdx} className="text-primary font-medium">
+          <span key={wIdx} className="text-emerald-400 dark:text-emerald-300 font-medium">
             {w}
           </span>
         );
       }
       if (w === "True" || w === "False" || w === "None" || w === "true" || w === "false" || w === "null") {
         return (
-          <span key={wIdx} className="text-secondary font-medium">
+          <span key={wIdx} className="text-amber-400 dark:text-amber-300 font-medium">
             {w}
           </span>
         );
@@ -87,7 +85,7 @@ function CodeBlock({ language, value }: CodeBlockProps) {
     if (lang.includes("js") || lang.includes("jsx")) return "index.js";
     if (lang.includes("sql")) return "query.sql";
     if (lang.includes("json")) return "data.json";
-    if (lang.includes("bash") || lang.includes("sh")) return "script.sh";
+    if (lang.includes("bash") || lang.includes("sh")) return "terminal.sh";
     if (lang.includes("html")) return "index.html";
     if (lang.includes("css")) return "styles.css";
     return lang ? `snippet.${lang}` : "snippet.txt";
@@ -95,42 +93,52 @@ function CodeBlock({ language, value }: CodeBlockProps) {
 
   const getLangBadge = () => {
     const lang = (language || "").toLowerCase();
-    if (lang.includes("py")) return "Python 3.11+";
+    if (lang.includes("py")) return "Python";
     if (lang.includes("ts")) return "TypeScript";
-    if (lang.includes("sql")) return "PostgreSQL";
+    if (lang.includes("sql")) return "SQL";
     if (lang.includes("bash") || lang.includes("sh")) return "Shell";
     return language ? language.toUpperCase() : "CODE";
   };
 
   return (
-    <div className="w-full bg-surface-container-lowest overflow-hidden shadow-lg flex flex-col rounded-md border border-white/5 my-4">
-      {/* Code Block Header from Design.html */}
-      <div className="bg-surface-container-low px-space-md py-2.5 flex items-center justify-between border-b border-white/5">
-        <div className="flex items-center gap-2">
-          <span className="w-3 h-3 rounded-full bg-surface-container-highest"></span>
-          <span className="font-label-mono text-label-mono text-on-surface font-medium">
+    <div className="w-full my-4 overflow-hidden rounded-xl border border-white/10 dark:border-white/10 dark:bg-[#0c0e14] bg-slate-900 text-slate-100 shadow-xl">
+      {/* Title Bar */}
+      <div className="flex items-center justify-between px-3.5 py-2 border-b border-white/10 bg-white/[0.04]">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 mr-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500/70" />
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500/70" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/70" />
+          </div>
+          <Terminal className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="font-mono text-xs font-medium text-slate-300 truncate">
             {getFileName()}
           </span>
-          <span className="font-label-mono text-[10px] text-outline px-1.5 py-0.5 rounded bg-surface-container">
+          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-slate-400">
             {getLangBadge()}
           </span>
         </div>
-        <div className="flex items-center gap-space-xs">
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-DEFAULT bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface text-label-sm font-label-sm transition-colors cursor-pointer"
-            title="Copy code"
-          >
-            <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
-              {copied ? "check" : "content_copy"}
-            </span>
-            <span>{copied ? "Copied!" : "Copy"}</span>
-          </button>
-        </div>
+        <button
+          onClick={handleCopy}
+          className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/5 hover:bg-white/15 text-xs text-slate-300 hover:text-white transition-all cursor-pointer active:scale-95"
+          title="Copy code"
+        >
+          {copied ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-emerald-400 font-medium">Copied!</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3.5 h-3.5 text-slate-400" />
+              <span>Copy</span>
+            </>
+          )}
+        </button>
       </div>
 
-      {/* Code Snippet from Design.html */}
-      <pre className="p-space-md overflow-x-auto font-code-block text-code-block leading-relaxed bg-surface-container-lowest text-on-surface-variant select-all">
+      {/* Code Area */}
+      <pre className="p-4 overflow-x-auto font-mono text-[13px] leading-relaxed select-all">
         <code>{highlightSyntax(value)}</code>
       </pre>
     </div>
@@ -139,7 +147,7 @@ function CodeBlock({ language, value }: CodeBlockProps) {
 
 function MarkdownRenderer({ content }: { content: string }) {
   return (
-    <div className="w-full text-on-surface font-body-lg text-body-lg leading-relaxed space-y-3">
+    <div className="w-full space-y-3 leading-relaxed text-[14.5px]">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -153,7 +161,7 @@ function MarkdownRenderer({ content }: { content: string }) {
             if (isInline) {
               return (
                 <code
-                  className="font-code-inline text-code-inline text-primary bg-surface-container px-1.5 py-0.5 rounded font-mono text-[13px]"
+                  className="font-mono text-[13px] px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 dark:text-indigo-300 border border-indigo-500/20 font-medium"
                   {...props}
                 >
                   {children}
@@ -174,68 +182,62 @@ function MarkdownRenderer({ content }: { content: string }) {
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:text-primary-fixed-dim underline underline-offset-4 font-medium transition-colors"
+                className="inline-flex items-center gap-1 text-primary hover:text-indigo-400 underline underline-offset-4 font-medium transition-colors"
               >
                 {children}
-                <span className="material-symbols-outlined !text-white bg-transparent text-[13px] opacity-70">
-                  open_in_new
-                </span>
+                <ExternalLink className="w-3 h-3 opacity-75 inline shrink-0" />
               </a>
             );
           },
           h1({ children }) {
             return (
-              <h1 className="font-headline-lg text-headline-lg font-semibold text-on-surface mt-6 mb-3">
+              <h1 className="text-xl sm:text-2xl font-bold text-on-surface mt-6 mb-3 tracking-tight">
                 {children}
               </h1>
             );
           },
           h2({ children }) {
             return (
-              <h2 className="font-headline-md text-headline-md font-semibold text-on-surface mt-5 mb-2.5">
+              <h2 className="text-lg sm:text-xl font-semibold text-on-surface mt-5 mb-2.5 tracking-tight border-b border-outline pb-1.5">
                 {children}
               </h2>
             );
           },
           h3({ children }) {
             return (
-              <h3 className="font-headline-md text-base font-semibold text-on-surface mt-4 mb-2">
+              <h3 className="text-base sm:text-lg font-semibold text-on-surface mt-4 mb-2">
                 {children}
               </h3>
             );
           },
           h4({ children }) {
             return (
-              <h4 className="font-headline-md text-headline-md text-on-surface font-semibold mt-space-sm flex items-center gap-2">
-                <span className="material-symbols-outlined !text-white bg-transparent">speed</span>
+              <h4 className="text-sm sm:text-base font-semibold text-on-surface mt-3 mb-1.5">
                 {children}
               </h4>
             );
           },
           ul({ children }) {
             return (
-              <ul className="list-disc pl-5 space-y-1.5 my-2 text-on-surface-variant font-body-md text-body-md">
+              <ul className="list-disc pl-5 space-y-1 my-2.5 text-on-surface/90">
                 {children}
               </ul>
             );
           },
           ol({ children }) {
             return (
-              <ol className="list-decimal pl-5 space-y-1.5 my-2 text-on-surface-variant font-body-md text-body-md">
+              <ol className="list-decimal pl-5 space-y-1 my-2.5 text-on-surface/90">
                 {children}
               </ol>
             );
           },
           li({ children }) {
-            return <li className="text-on-surface-variant">{children}</li>;
+            return <li className="pl-1 leading-relaxed">{children}</li>;
           },
           blockquote({ children }) {
             return (
-              <div className="bg-surface-container p-space-md flex gap-space-sm items-start shadow-sm rounded-md my-4 border border-white/5">
-                <span className="material-symbols-outlined !text-white bg-transparent text-[22px] shrink-0 mt-0.5">
-                  lightbulb
-                </span>
-                <div className="flex flex-col gap-1 text-on-surface font-body-sm text-body-sm">
+              <div className="my-4 rounded-xl border-l-4 border-primary bg-primary/5 p-4 text-on-surface/90 shadow-sm">
+                <div className="flex flex-col gap-1 italic">
                   {children}
                 </div>
               </div>
@@ -243,8 +245,8 @@ function MarkdownRenderer({ content }: { content: string }) {
           },
           table({ children }) {
             return (
-              <div className="w-full overflow-x-auto bg-surface-container shadow-sm rounded-md my-4 border border-white/5">
-                <table className="w-full text-left font-body-sm text-body-sm">
+              <div className="w-full my-4 overflow-x-auto rounded-xl border border-outline bg-surface-container/60 shadow-sm">
+                <table className="w-full text-left text-xs sm:text-sm border-collapse">
                   {children}
                 </table>
               </div>
@@ -252,31 +254,34 @@ function MarkdownRenderer({ content }: { content: string }) {
           },
           thead({ children }) {
             return (
-              <thead className="bg-surface-container-high text-on-surface font-label-mono text-label-mono uppercase tracking-wider text-[11px]">
+              <thead className="border-b border-outline bg-surface-container-high/60 text-on-surface font-semibold text-xs uppercase tracking-wider">
                 {children}
               </thead>
             );
           },
           th({ children }) {
             return (
-              <th className="px-space-md py-3 font-semibold text-on-surface border-b border-white/5">
+              <th className="px-4 py-3 font-semibold text-on-surface border-b border-outline">
                 {children}
               </th>
             );
           },
           td({ children }) {
             return (
-              <td className="px-space-md py-3 text-on-surface-variant border-b border-white/5 hover:bg-surface-container-high/50 transition-colors">
+              <td className="px-4 py-2.5 text-on-surface/85 border-b border-outline/50 hover:bg-white/[0.03] transition-colors">
                 {children}
               </td>
             );
           },
           p({ children }) {
             return (
-              <p className="mb-3 last:mb-0 leading-relaxed font-body-lg text-body-lg text-on-surface">
+              <p className="mb-2.5 last:mb-0 leading-relaxed text-on-surface">
                 {children}
               </p>
             );
+          },
+          hr() {
+            return <hr className="my-6 border-t border-outline" />;
           },
         }}
       >

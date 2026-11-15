@@ -12,6 +12,10 @@ import weasyprint
 # Pygments syntax highlighter styles
 _PYGMENTS_CSS = HtmlFormatter(style="friendly", nobackground=True).get_style_defs(".codehilite")
 _MERMAID_BLOCK_PATTERN = re.compile(r"```mermaid\s*\n(.*?)```", re.IGNORECASE | re.DOTALL)
+_UNFENCED_CHART_PATTERN = re.compile(
+    r"(?:^|\n)(?:%%\{[^\n\r]*\}%%\s*\n)?((?:pie|bar|xychart-beta|xychart)\b[^\n]*\n(?:[ \t]*(?:title|xAxis|yAxis|series|[\"'\w][^:\n]*:[ \t]*[0-9])[^\n]*\n*)+)",
+    re.IGNORECASE,
+)
 
 _DOCUMENT_STYLES = f"""
 @page {{
@@ -396,7 +400,14 @@ def _render_mermaid_blocks(content: str) -> str:
     def replace_chart(match: re.Match[str]) -> str:
         return _render_mermaid_chart(match.group(1)) or match.group(0)
 
-    return _MERMAID_BLOCK_PATTERN.sub(replace_chart, content)
+    content = _MERMAID_BLOCK_PATTERN.sub(replace_chart, content)
+
+    def replace_unfenced(match: re.Match[str]) -> str:
+        chart_svg = _render_mermaid_chart(match.group(1))
+        return f"\n\n{chart_svg}\n\n" if chart_svg else match.group(0)
+
+    content = _UNFENCED_CHART_PATTERN.sub(replace_unfenced, content)
+    return content
 
 
 def _clean_markdown_content(content: str, title: str) -> str:
