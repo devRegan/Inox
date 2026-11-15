@@ -183,8 +183,34 @@ html {
 }
 
 html.theme-light body {
-  background-color: var(--color-surface-container-lowest);
+  background:
+    radial-gradient(circle at top left, rgba(122, 126, 255, 0.14), transparent 26%),
+    radial-gradient(circle at bottom right, rgba(56, 189, 248, 0.14), transparent 25%),
+    #f4f7fb;
   color: var(--color-on-surface);
+}
+
+html.theme-light .ionx-sidebar-ui {
+  background: rgba(255,255,255,0.68);
+  border-color: rgba(17, 24, 39, 0.08);
+  box-shadow: inset -1px 0 0 rgba(15, 23, 42, 0.06), 0 18px 28px rgba(15,23,42,0.04);
+}
+
+html.theme-light .dock-form,
+html.theme-light .chat-stream-shell,
+html.theme-light .chat-source-grid,
+html.theme-light .auth-shell,
+html.theme-light .settings-modal-ui > div {
+  background: rgba(255,255,255,0.84);
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.08);
+}
+
+html.theme-light .chat-message-bubble,
+html.theme-light .chat-source-card {
+  background: rgba(255,255,255,0.92);
+  border-color: rgba(15, 23, 42, 0.08);
+  color: #122033;
 }
 
 html.theme-light :is(.ionx-app-scale, .settings-modal-ui) [class*="border-white/"] {

@@ -101,42 +101,47 @@ function Sidebar({
         }`}
       >
         <div className="flex flex-col flex-1 min-h-0">
-          {/* Top Brand Header */}
-          <div className="h-14 px-space-md flex items-center justify-between border-b border-white/[0.04]">
-            <div className="flex items-center gap-2">
-              <Image
-                alt="Ionx Logo"
-                className="h-6 w-6 object-contain rounded-md"
-                src="/icons/Ionx.png"
-                width={24}
-                height={24}
-              />
-              <span className="text-base font-semibold tracking-tight text-on-surface">
-                Ionx
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={onToggleDesktop}
-                aria-label="Collapse sidebar"
-                title="Collapse sidebar"
-                className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
-              >
-                <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">dock_to_left</span>
-              </button>
-              <button
-                onClick={onCloseMobile}
-                aria-label="Close sidebar"
-                className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
-              >
-                <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">close</span>
-              </button>
+          <div className="px-space-md pt-3 pb-2">
+            <div className="rounded-2xl border border-white/8 bg-white/3 px-3 py-2.5 backdrop-blur-md">
+              <div className="h-14 px-space-md flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[rgba(143,145,255,0.32)] to-[rgba(91,174,247,0.28)] ring-1 ring-white/10 shadow-inner shadow-white/10">
+                    <Image
+                      alt="Ionx Logo"
+                      className="h-5 w-5 object-contain rounded-md"
+                      src="/icons/Ionx.png"
+                      width={20}
+                      height={20}
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-sm font-semibold tracking-tight text-on-surface">Ionx</span>
+                    <span className="block text-[10px] uppercase tracking-[0.18em] text-on-surface-variant">workspace</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={onToggleDesktop}
+                    aria-label="Collapse sidebar"
+                    title="Collapse sidebar"
+                    className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">dock_to_left</span>
+                  </button>
+                  <button
+                    onClick={onCloseMobile}
+                    aria-label="Close sidebar"
+                    className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined !text-white bg-transparent text-[17px]">close</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Chat actions and search */}
-          <div className="p-space-md">
-            <div className="flex items-center gap-1.5">
+          <div className="p-space-md pt-1">
+            <div className="flex items-center gap-1.5 rounded-2xl border border-white/7 bg-white/2 p-1.5">
             <button
               onClick={() => {
                 onNewChat();
@@ -144,7 +149,7 @@ function Sidebar({
               }}
               title="New Chat"
               aria-label="New Chat"
-              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-md bg-surface-container-high px-2 text-on-surface transition-colors hover:bg-surface-bright border border-white/5 cursor-pointer"
+              className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[rgba(136,139,255,0.28)] to-[rgba(114,172,255,0.16)] px-2.5 text-on-surface transition-all hover:brightness-110 border border-white/8 cursor-pointer shadow-sm"
             >
               <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
                 add
@@ -156,7 +161,7 @@ function Sidebar({
                 onNewTemporaryChat();
                 if (isOpenMobile) onCloseMobile();
               }}
-              className="flex h-9 shrink-0 items-center justify-center gap-1 rounded-md border border-white/5 bg-surface-container-high px-2 text-on-surface-variant transition-colors hover:bg-surface-bright hover:text-on-surface cursor-pointer"
+              className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/8 bg-surface-container-high/80 px-2.5 text-on-surface-variant transition-colors hover:bg-surface-bright hover:text-on-surface cursor-pointer"
               title="Start a temporary chat that is not saved unless you choose to save it"
               aria-label="Temporary Chat"
             >
@@ -167,11 +172,11 @@ function Sidebar({
             </button>
 
             <div className="relative flex h-9 min-w-0 flex-1 items-center">
-              <span className="material-symbols-outlined !text-white bg-transparent absolute left-1.5 text-[14px]">
+              <span className="material-symbols-outlined !text-white bg-transparent absolute left-2.5 text-[14px] text-on-surface-variant">
                 search
               </span>
               <input
-                className="h-full w-0 min-w-0 flex-1 rounded-md border border-white/5 bg-surface-container-high pl-6 pr-1 text-[11px] text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-1 focus:ring-primary/40 transition-colors"
+                className="h-full w-0 min-w-0 flex-1 rounded-xl border border-white/7 bg-surface-container-high/80 pl-7 pr-2 text-[11px] text-on-surface placeholder:text-outline/70 focus:outline-none focus:ring-2 focus:ring-primary/25 transition-colors"
                 placeholder="Search"
                 aria-label="Search chats"
                 type="text"
