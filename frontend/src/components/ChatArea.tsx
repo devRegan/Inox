@@ -90,7 +90,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
       .replace(/\n\n\[Image attached: [^\]]+\]$/, "")
       .trim();
     return (
-      <div className="group flex flex-col items-end w-full gap-1">
+      <div className="group chat-message-shell user-message flex flex-col items-end w-full gap-1">
         <div className="flex items-center mb-0.5">
           <button
             onClick={() => onEditDraft(visibleUserContent)}
@@ -103,7 +103,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
           </button>
         </div>
         <div className="flex items-start gap-2.5 max-w-2xl">
-          <div className="max-w-full rounded-lg border border-white/10 bg-surface-container-high p-3.5 text-sm leading-relaxed text-on-surface shadow-sm">
+          <div className="chat-message-bubble max-w-full rounded-lg border border-white/10 bg-surface-container-high p-3.5 text-sm leading-relaxed text-on-surface shadow-sm">
             {msg.imagePreview && (
               <Image
                 src={msg.imagePreview}
@@ -152,10 +152,10 @@ const ChatMessageItem = memo(function ChatMessageItem({
     !previousMessage?.content.includes("[Image attached:");
 
   return (
-    <div className="flex flex-col items-start w-full gap-3">
+    <div className="chat-message-shell assistant-message flex flex-col items-start w-full gap-3">
       {/* AI Meta Header */}
       {msg.metadata?.document_pdf_only !== true && (
-        <div className="flex items-center justify-between w-full">
+        <div className="chat-message-header flex items-center justify-between w-full">
           <div className="flex items-center gap-2">
             <Image
               alt="Ionx Logo"
@@ -175,14 +175,14 @@ const ChatMessageItem = memo(function ChatMessageItem({
       {msg.metadata?.document_pdf_only !== true && msg.sources?.some(
         (source) => source.kind === "image" && source.url.startsWith("https://")
       ) && (
-        <div className="w-full space-y-2">
+        <div className="chat-source-grid w-full space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
             <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
               image
             </span>
             <span>IMAGES FROM THE WEB</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="chat-source-grid grid grid-cols-2 gap-2 sm:grid-cols-3">
             {msg.sources
               .filter(
                 (source) =>
@@ -194,7 +194,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
                   href={source.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group overflow-hidden rounded-lg border border-white/10 bg-surface-container"
+                  className="chat-source-card group overflow-hidden rounded-lg border border-white/10 bg-surface-container"
                   title={source.snippet || source.title}
                 >
                   <div className="relative aspect-[4/3]">
@@ -218,7 +218,7 @@ const ChatMessageItem = memo(function ChatMessageItem({
 
       {/* Web Search Sources - Citations */}
       {msg.metadata?.document_pdf_only !== true && msg.sources?.some((source) => source.kind !== "image") && (
-        <div className="w-full bg-surface-container-low/50 border border-white/5 rounded-lg p-2.5 space-y-1.5">
+        <div className="chat-source-grid w-full bg-surface-container-low/50 border border-white/5 rounded-lg p-2.5 space-y-1.5">
           <div className="flex items-center gap-1.5 text-[11px] text-secondary font-medium font-label-mono">
             <span className="material-symbols-outlined !text-white bg-transparent text-[14px]">
               travel_explore
@@ -724,7 +724,7 @@ export default function ChatArea({
 
           {/* Active Streaming Card */}
           {isStreaming && (
-            <div className="flex flex-col items-start w-full gap-3">
+            <div className="chat-stream-shell flex flex-col items-start w-full gap-3">
               {streamStatus.stage !== "pdf_generating" && (
                 <>
                   <div className="flex items-center justify-between w-full">
@@ -807,8 +807,8 @@ export default function ChatArea({
             {/* Compact prompt box - keeps the app's square-rounded style */}
             <form
               onSubmit={handleSubmit}
-              className="w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-white/30 focus-within:ring-1 focus-within:ring-white/10"
-              style={{ borderRadius: "8px" }}
+              className="dock-form w-full bg-surface-container-low/95 border border-white/10 shadow-2xl backdrop-blur-xl rounded-lg p-2 flex items-center gap-2 relative transition-colors focus-within:border-white/30 focus-within:ring-1 focus-within:ring-white/10"
+              style={{ borderRadius: "14px" }}
             >
               {fileUploadMenuOpen && (
                 <div className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-lg border border-white/10 bg-surface-container-high p-3 shadow-2xl">
@@ -879,7 +879,7 @@ export default function ChatArea({
                   setFileUploadMenuOpen((open) => !open);
                   setModelDropdownOpen(false);
                 }}
-                className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md transition-colors ${
+                className={`chat-ghost-button flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md transition-colors ${
                   fileUploadMenuOpen
                     ? "bg-white/10 text-on-surface"
                     : "text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
@@ -912,7 +912,7 @@ export default function ChatArea({
                   setModelDropdownOpen((open) => !open);
                   setFileUploadMenuOpen(false);
                 }}
-                className="flex h-[30px] max-w-[8rem] shrink-0 items-center gap-1.5 rounded-md bg-surface-container-high px-2 text-on-surface-variant hover:bg-surface-bright hover:text-on-surface sm:max-w-[10rem]"
+                className="model-picker-button flex h-[30px] max-w-[8rem] shrink-0 items-center gap-1.5 rounded-md bg-surface-container-high px-2 text-on-surface-variant hover:bg-surface-bright hover:text-on-surface sm:max-w-[10rem]"
                 title={`Model: ${getModelDisplayName(activeModelObj)}`}
               >
                 <span className="truncate text-xs font-medium text-on-surface">
@@ -927,7 +927,7 @@ export default function ChatArea({
                 <button
                   type="button"
                   onClick={onStopStreaming}
-                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15"
+                  className="chat-submit-button flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15"
                   title="Stop generation"
                 >
                   <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">
@@ -938,7 +938,7 @@ export default function ChatArea({
                 <button
                   type="submit"
                   disabled={!inputText.trim()}
-                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
+                  className="chat-submit-button flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md border border-white/20 bg-white/10 text-white hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-30"
                   title="Send message"
                 >
                   <span className="material-symbols-outlined !text-white bg-transparent text-[14px] font-bold">

@@ -88,9 +88,9 @@ export default function LoginPage() {
   const configured = isSupabaseConfigured;
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-y-auto bg-[#0e0e10] px-4 py-10 text-[#e5e1e4]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(128,131,255,0.16),transparent_55%)]" />
-      <section className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#18181b]/95 p-7 shadow-2xl shadow-black/30 sm:p-9">
+    <main className="relative flex min-h-screen items-center justify-center overflow-y-auto bg-[#0d0d12] px-4 py-10 text-[#e5e1e4]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(128,131,255,0.18),transparent_40%),radial-gradient(ellipse_at_bottom_right,rgba(78,222,163,0.12),transparent_30%)]" />
+      <section className="auth-shell relative w-full max-w-md rounded-2xl p-7 shadow-2xl shadow-black/30 sm:p-9">
         <div className="mb-8 flex flex-col items-center text-center">
           <Image
             src="/icons/Ionx.png"
@@ -157,7 +157,7 @@ export default function LoginPage() {
                       value={fullName}
                       onChange={(event) => setFullName(event.target.value)}
                       placeholder="Your name"
-                      className="w-full rounded-lg border border-white/10 bg-[#101012] py-3 pl-10 pr-3 text-sm outline-none transition-colors placeholder:text-[#777580] focus:border-[#8083ff]"
+                      className="w-full rounded-xl border border-white/10 bg-[#101012]/90 py-3 pl-10 pr-3 text-sm outline-none transition-all placeholder:text-[#777580] focus:border-[#8083ff]"
                     />
                   </span>
                 </label>
@@ -173,7 +173,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="you@example.com"
-                    className="w-full rounded-lg border border-white/10 bg-[#101012] py-3 pl-10 pr-3 text-sm outline-none transition-colors placeholder:text-[#777580] focus:border-[#8083ff]"
+                    className="w-full rounded-xl border border-white/10 bg-[#101012]/90 py-3 pl-10 pr-3 text-sm outline-none transition-all placeholder:text-[#777580] focus:border-[#8083ff]"
                   />
                 </span>
               </label>
@@ -189,7 +189,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="At least 6 characters"
-                    className="w-full rounded-lg border border-white/10 bg-[#101012] py-3 pl-10 pr-3 text-sm outline-none transition-colors placeholder:text-[#777580] focus:border-[#8083ff]"
+                    className="w-full rounded-xl border border-white/10 bg-[#101012]/90 py-3 pl-10 pr-3 text-sm outline-none transition-all placeholder:text-[#777580] focus:border-[#8083ff]"
                   />
                 </span>
               </label>
