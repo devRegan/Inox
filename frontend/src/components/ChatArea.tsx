@@ -778,7 +778,7 @@ export default function ChatArea({
 
   return (
     <div
-      className={`min-h-screen flex flex-col w-full pl-0 transition-all duration-300 ${
+      className={`h-screen h-[100dvh] flex flex-col w-full pl-0 transition-all duration-300 overflow-hidden relative ${
         isSidebarOpen ? "lg:pl-64" : "lg:pl-0"
       }`}
     >
@@ -877,13 +877,14 @@ export default function ChatArea({
       </header>
 
       {/* Main Container */}
-      <main className="w-full pt-14 flex-1 relative flex flex-col justify-between">
+      <main className="w-full pt-14 flex-1 min-h-0 relative flex flex-col overflow-hidden ionx-main">
         {/* Conversation River Scroll Area */}
         <div
           ref={conversationRiverRef}
           onScroll={handleConversationScroll}
-          className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-44 flex flex-col gap-6 overflow-y-auto"
+          className="w-full flex-1 min-h-0 overflow-y-auto overscroll-contain conversation-river"
         >
+          <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-48 flex flex-col gap-6">
           {hasOlderMessages && (
             <button
               type="button"
@@ -1063,6 +1064,7 @@ export default function ChatArea({
               </div>
             </div>
           )}
+          </div>
         </div>
 
         {/* Floating Command Dock (Chat Input Island) */}

@@ -1022,7 +1022,7 @@ export default function Home() {
   }
 
   return (
-    <div className="ionx-app-scale min-h-screen bg-surface-container-lowest text-on-surface relative flex flex-col font-body-md antialiased overflow-hidden">
+    <div className="ionx-app-scale h-screen h-[100dvh] w-full bg-surface-container-lowest text-on-surface relative flex overflow-hidden font-body-md antialiased">
       {/* Left Sidebar from Design.html */}
       <Sidebar
         chats={chats}

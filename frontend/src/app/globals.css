@@ -250,6 +250,23 @@ html.theme-light .chat-stream-shell {
   transform: translateY(-2px);
 }
 
+/* Layout & Scroll Architecture */
+main.ionx-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.conversation-river {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Animations */
 @keyframes fadeIn {
   from { opacity: 0; }
